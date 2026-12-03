@@ -47,7 +47,6 @@ fi
 
 git apply --whitespace=error-all "$repo_dir"/patches/*.patch
 install -m 0644 -- "$uboot" .nanopi-neo3-plus-u-boot-rockchip.bin
-cp -- "$repo_dir/config/openwrt-25.12.6.config" .config
 cp -a -- "$repo_dir/files" .
 ./scripts/feeds update -a
 # This release feed needs the upstream stable fix for a recursive Kconfig
@@ -65,6 +64,16 @@ fi
 git -C feeds/packages apply --whitespace=error-all "$packages_patch"
 ./scripts/feeds update -i packages
 ./scripts/feeds install -a
+# This unselected app still generates a self-dependency with the release's
+# Kconfig metadata generator. Remove its feed link before scanning packages.
+./scripts/feeds uninstall luci-app-weechat
+if [[ -e package/feeds/luci/luci-app-weechat || -L package/feeds/luci/luci-app-weechat ]]; then
+    echo 'Failed to remove the unused luci-app-weechat feed link.' >&2
+    exit 1
+fi
+# feeds commands may refresh .config before all package definitions exist.
+# Load the requested configuration only after the feed operations finish.
+cp -- "$repo_dir/config/openwrt-25.12.6.config" .config
 make defconfig
 for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES; do
     if ! grep -qx "CONFIG_$option=y" .config; then
