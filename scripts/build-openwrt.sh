@@ -14,6 +14,7 @@ build_parent=${OPENWRT_BUILD_DIR:-${TMPDIR:-/tmp}}
 jobs=${BUILD_JOBS:-$(nproc)}
 openwrt_tag=v25.12.6
 openwrt_commit=64900e756efa667774214f9c6b17c113222e01f7
+packages_commit=093d551675b1119a06ef224d419905e8d6b2af1a
 device=friendlyarm_nanopi-neo3-plus
 image_name=openwrt-${openwrt_tag#v}-rockchip-armv8-${device}-ext4-sd.img.gz
 
@@ -49,6 +50,20 @@ install -m 0644 -- "$uboot" .nanopi-neo3-plus-u-boot-rockchip.bin
 cp -- "$repo_dir/config/openwrt-25.12.6.config" .config
 cp -a -- "$repo_dir/files" .
 ./scripts/feeds update -a
+# This release feed needs the upstream stable fix for a recursive Kconfig
+# dependency, even when luci-app-weechat is not selected. Keep its commit pinned.
+# https://github.com/openwrt/packages/commit/9edff735c87c0955998e134164fd4bff8ad54b44
+packages_patch="$repo_dir/feed-patches/packages/0001-weechat-fix-recursive-Kconfig-dependency.patch"
+if [[ $(git -C feeds/packages rev-parse HEAD) != "$packages_commit" ]]; then
+    echo "Expected packages feed commit $packages_commit before applying the weechat fix." >&2
+    exit 1
+fi
+if ! git -C feeds/packages apply --check --whitespace=error-all "$packages_patch"; then
+    echo 'The upstream weechat fix does not apply to the pinned packages feed.' >&2
+    exit 1
+fi
+git -C feeds/packages apply --whitespace=error-all "$packages_patch"
+./scripts/feeds update -i packages
 ./scripts/feeds install -a
 make defconfig
 for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES; do
@@ -133,6 +148,7 @@ uboot_sha256=$(sha256sum -- "$uboot")
 (
     cd -- "$output_dir"
     printf '%s\n' "OpenWrt $openwrt_tag $openwrt_commit" \
+        "Packages feed $packages_commit + upstream fix 9edff735c87c0955998e134164fd4bff8ad54b44" \
         "U-Boot SHA-256 ${uboot_sha256%% *}" > build-info.txt
     sha256sum -- "$image_name" build.config build-info.txt packages.manifest > SHA256SUMS
 )
