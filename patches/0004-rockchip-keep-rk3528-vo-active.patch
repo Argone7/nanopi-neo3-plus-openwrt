@@ -1,0 +1,48 @@
+diff --git a/target/linux/rockchip/patches-6.12/187-pmdomain-rockchip-keep-rk3528-vo-active.patch b/target/linux/rockchip/patches-6.12/187-pmdomain-rockchip-keep-rk3528-vo-active.patch
+new file mode 100644
+--- /dev/null
++++ b/target/linux/rockchip/patches-6.12/187-pmdomain-rockchip-keep-rk3528-vo-active.patch
+@@ -0,0 +1,43 @@
++Subject: [PATCH] pmdomain: rockchip: keep RK3528 VO out of idle
++
++The USB2 PHY can defer until its GPIO-controlled VBUS regulator has
++probed. Runtime PM then tries to idle the VO domain during probe
++cleanup, which can cause an SError on RK3528. Its actual bus consumers
++are not all described by the current DT power-domain dependencies.
++
++Keep only the RK3528 idle-only VO domain active once first enabled.
++Skip its power-off transition but preserve normal power-on handling,
++including a VO domain left idle by the bootloader. Other domains and
++SoCs, device clock handling, and normal EPROBE_DEFER retries are kept.
++Genpd may report VO as off while its bus remains active.
++
++This is a downstream workaround rather than an accepted upstream fix.
++It adapts the RK3528 idle-only workaround carried by Armbian, narrowing
++it to VO and to power-off transitions using the independently reported
++USB PHY deferral failure. A bare GENPD_FLAG_ALWAYS_ON is unsuitable
++when the bootloader left VO idle, because pm_genpd_init rejects an
++always-on domain initially reported off.
++
++Provenance: Alexis Lothore's USB2 PHY deferral report and VO always-on
++experiment; Daniel Bozeman, Ricardo Pardini and Igor Velkov's Armbian
++RK3528 idle-domain workaround.
++Link: https://lore.kernel.org/linux-rockchip/DN1SU0VCVFX6.IMNIIA3I6N4E@bootlin.com/
++Link: https://github.com/armbian/build/pull/11134
++Link: https://github.com/openwrt/openwrt/pull/22706
++
++--- a/drivers/pmdomain/rockchip/pm-domains.c
+++++ b/drivers/pmdomain/rockchip/pm-domains.c
++@@ -587,6 +587,13 @@
++ 	struct rockchip_pmu *pmu = pd->pmu;
++ 	int ret;
++ 
+++	/* USB PHY probe deferral must not idle the RK3528 VO bus. */
+++	if (!power_on && !pd->info->pwr_mask &&
+++	    of_device_is_compatible(pmu->dev->of_node,
+++				    "rockchip,rk3528-power-controller") &&
+++	    pd->info == &pmu->info->domain_info[RK3528_PD_VO])
+++		return 0;
+++
++ 	mutex_lock(&pmu->mutex);
++ 
++ 	if (rockchip_pmu_domain_is_on(pd) != power_on) {
