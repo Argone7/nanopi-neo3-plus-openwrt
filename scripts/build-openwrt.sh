@@ -47,15 +47,24 @@ fi
 git apply --whitespace=error-all "$repo_dir"/patches/*.patch
 install -m 0644 -- "$uboot" .nanopi-neo3-plus-u-boot-rockchip.bin
 cp -- "$repo_dir/config/openwrt-25.12.6.config" .config
+cp -a -- "$repo_dir/files" .
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 make defconfig
-for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES PACKAGE_ethtool; do
+for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES; do
     if ! grep -qx "CONFIG_$option=y" .config; then
         echo "Missing required OpenWrt option CONFIG_$option" >&2
         exit 1
     fi
 done
+while IFS= read -r setting; do
+    if [[ $setting == CONFIG_PACKAGE_*=y || $setting == '# CONFIG_PACKAGE_'*' is not set' ]]; then
+        if ! grep -Fxq -- "$setting" .config; then
+            echo "Package selection was not retained: $setting" >&2
+            exit 1
+        fi
+    fi
+done < "$repo_dir/config/openwrt-25.12.6.config"
 if grep -qx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config; then
     echo 'The OpenWrt SD build must use ext4 only.' >&2
     exit 1
@@ -114,10 +123,16 @@ PY
 mkdir -p -- "$output_dir"
 install -m 0644 -- "$image" "$output_dir/$image_name"
 install -m 0644 -- .config "$output_dir/build.config"
+manifests=(bin/targets/rockchip/armv8/*.manifest)
+if (( ${#manifests[@]} != 1 )); then
+    echo 'Expected one package manifest for the selected device.' >&2
+    exit 1
+fi
+install -m 0644 -- "${manifests[0]}" "$output_dir/packages.manifest"
 uboot_sha256=$(sha256sum -- "$uboot")
 (
     cd -- "$output_dir"
     printf '%s\n' "OpenWrt $openwrt_tag $openwrt_commit" \
         "U-Boot SHA-256 ${uboot_sha256%% *}" > build-info.txt
-    sha256sum -- "$image_name" build.config build-info.txt > SHA256SUMS
+    sha256sum -- "$image_name" build.config build-info.txt packages.manifest > SHA256SUMS
 )
