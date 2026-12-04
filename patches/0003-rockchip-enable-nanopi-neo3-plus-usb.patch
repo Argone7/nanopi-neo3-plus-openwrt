@@ -2,14 +2,16 @@ diff --git a/target/linux/rockchip/patches-6.12/186-arm64-dts-rockchip-enable-na
 new file mode 100644
 --- /dev/null
 +++ b/target/linux/rockchip/patches-6.12/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch
-@@ -0,0 +1,66 @@
-+Subject: [PATCH] arm64: dts: rockchip: enable NanoPi NEO3 Plus USB host
+@@ -0,0 +1,72 @@
++Subject: [PATCH] arm64: dts: rockchip: enable NanoPi NEO3 Plus USB3 host
 +
-+Enable the Type-A port through the RK3528 DWC3 controller and its
-+USB 2.0 PHY. The board powers this connector through an active-high
-+switch on GPIO4_B5. Restrict the controller to high-speed host mode.
++Enable the Type-A port through the RK3528 DWC3 controller, its USB 2.0
++OTG PHY and the Naneng ComboPHY in USB3 mode. The board powers this
++connector through an active-high switch on GPIO4_B5. Use fixed host
++mode with SuperSpeed support and keep the SoC's 100 MHz PHY reference.
 +
-+The rev2601 schematic connects the Type-A data lines to USB OTG0.
++The rev2601 schematic routes the USB OTG0 and SuperSpeed pairs to the
++Type-A connector. The shared PCIe controller remains disabled.
 +
 +--- a/arch/arm64/boot/dts/rockchip/rk3528-nanopi-neo3-plus.dts
 ++++ b/arch/arm64/boot/dts/rockchip/rk3528-nanopi-neo3-plus.dts
@@ -45,16 +47,20 @@ new file mode 100644
 + 		};
 + 	};
 + };
-+@@ -220,3 +238,23 @@
++@@ -220,3 +238,27 @@
 + 
 + 	status = "okay";
 + };
 ++
+++&combphy {
+++	status = "okay";
+++};
+++
 ++&usb_host0_xhci {
 ++	dr_mode = "host";
-++	maximum-speed = "high-speed";
-++	phys = <&usb2phy_otg>;
-++	phy-names = "usb2-phy";
+++	maximum-speed = "super-speed";
+++	phys = <&usb2phy_otg>, <&combphy PHY_TYPE_USB3>;
+++	phy-names = "usb2-phy", "usb3-phy";
 ++	snps,dis_u2_susphy_quirk;
 ++
 ++	status = "okay";
