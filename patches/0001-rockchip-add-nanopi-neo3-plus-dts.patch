@@ -2,12 +2,13 @@ diff --git a/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanop
 new file mode 100644
 --- /dev/null
 +++ b/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,245 @@
 +Subject: [PATCH] arm64: dts: rockchip: add FriendlyElec NanoPi NEO3 Plus
 +
 +Describe the microSD slot, UART0, Gigabit Ethernet PHY and GPIO
 +controls on the NanoPi NEO3 Plus. Use the RK3528 SoC nodes already
-+available through the OpenWrt Rockchip backports.
++available through the OpenWrt Rockchip backports. Enable SDR104 with
++a 150 MHz limit using the board's switchable 1.8/3.3 V SD I/O supply.
 +
 +Hardware references are the FriendlyElec rev2601 schematic, the vendor
 +rk3528-nanopi-rev02 DTS and Armbian's NanoPi NEO3 Plus DTS.
@@ -227,10 +228,10 @@ new file mode 100644
 ++	bus-width = <4>;
 ++	cap-sd-highspeed;
 ++	disable-wp;
-++	max-frequency = <50000000>;
-++	no-1-8-v;
+++	max-frequency = <150000000>;
 ++	no-mmc;
 ++	no-sdio;
+++	sd-uhs-sdr104;
 ++	vmmc-supply = <&vcc3v3_sd>;
 ++	vqmmc-supply = <&vccio_sd>;
 ++
