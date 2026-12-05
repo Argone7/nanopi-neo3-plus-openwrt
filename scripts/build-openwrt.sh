@@ -146,6 +146,14 @@ while IFS= read -r setting; do
         fi
     fi
 done < "$repo_dir/config/openwrt-25.12.6.config"
+for package in kmod-hwmon-pwmfan luci-app-attendedsysupgrade attendedsysupgrade-common owut; do
+    if grep -Fxq "CONFIG_PACKAGE_$package=y" .config; then
+        echo "Excluded rootfs package selected by configuration defaults: $package" >&2
+        exit 1
+    fi
+done
+echo 'Selected image packages:'
+grep '^CONFIG_PACKAGE_.*=y$' .config | LC_ALL=C sort
 if grep -qx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config; then
     echo 'The OpenWrt SD build must use ext4 only.' >&2
     exit 1
