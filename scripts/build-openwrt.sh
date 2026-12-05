@@ -48,6 +48,9 @@ fi
 git apply --whitespace=error-all "$repo_dir"/patches/*.patch
 install -m 0644 -- "$uboot" .nanopi-neo3-plus-u-boot-rockchip.bin
 cp -a -- "$repo_dir/files" .
+chmod 0755 -- files/etc/init.d/neo3-fan
+mkdir -p -- files/etc/rc.d
+ln -s -- ../init.d/neo3-fan files/etc/rc.d/S95neo3-fan
 ./scripts/feeds update -a
 # This release feed needs the upstream stable fix for a recursive Kconfig
 # dependency, even when luci-app-weechat is not selected. Keep its commit pinned.
@@ -94,8 +97,46 @@ if grep -qx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config; then
     exit 1
 fi
 
+check_kernel_config() {
+    local config_file=$1 option
+    for option in HWMON PWM PWM_ROCKCHIP SENSORS_PWM_FAN THERMAL THERMAL_OF \
+        OF I2C_RK3X RTC_CLASS RTC_DRV_HYM8563 RTC_HCTOSYS RTC_SYSTOHC; do
+        if ! grep -Fxq "CONFIG_$option=y" "$config_file"; then
+            echo "Missing built-in kernel option CONFIG_$option in $config_file" >&2
+            exit 1
+        fi
+    done
+    grep -Fxq 'CONFIG_RTC_HCTOSYS_DEVICE="rtc0"' "$config_file"
+    grep -Fxq 'CONFIG_RTC_SYSTOHC_DEVICE="rtc0"' "$config_file"
+}
+
+# Check the pinned release's target/package merge before compiling the toolchain.
+# Its m+ merge preserves target built-ins when the kmod package is not selected.
+kernel_preflight=tmp/neo3-kernel.config
+scripts/kconfig.pl '+' target/linux/generic/config-6.12 \
+    target/linux/rockchip/armv8/config-6.12 > "$kernel_preflight.target"
+awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' \
+    .config >> "$kernel_preflight.target"
+scripts/package-metadata.pl kconfig tmp/.packageinfo .config 6.12 > "$kernel_preflight.override"
+scripts/kconfig.pl 'm+' '+' "$kernel_preflight.target" /dev/null \
+    "$kernel_preflight.override" > "$kernel_preflight.set"
+check_kernel_config "$kernel_preflight.set"
+echo 'RTC and PWM fan built-in configuration preflight: PASS'
+
 make -j"$jobs" download
 make -j"$jobs" V=s
+
+shopt -s nullglob
+kernel_configs=(build_dir/target-*/linux-rockchip_armv8/linux-6.12.112/.config)
+if (( ${#kernel_configs[@]} != 1 )); then
+    echo 'Expected one configured Linux kernel for the selected target.' >&2
+    exit 1
+fi
+check_kernel_config "${kernel_configs[0]}"
+kernel_dir=${kernel_configs[0]%/.config}
+grep -Eq '(^|/)drivers/hwmon/pwm-fan[.]ko$' "$kernel_dir/modules.builtin"
+grep -Eq '(^|/)drivers/rtc/rtc-hym8563[.]ko$' "$kernel_dir/modules.builtin"
+echo 'RTC and PWM fan linked into the kernel: PASS'
 
 image="bin/targets/rockchip/armv8/$image_name"
 test -s "$image"

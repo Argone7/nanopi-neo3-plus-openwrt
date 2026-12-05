@@ -1,0 +1,34 @@
+#!/bin/sh /etc/rc.common
+
+START=95
+
+configure_fan() {
+	local hwmon
+
+	for hwmon in /sys/class/hwmon/hwmon*; do
+		[ -r "$hwmon/name" ] || continue
+		[ "$(cat "$hwmon/name")" = "pwmfan" ] || continue
+		[ -w "$hwmon/pwm1_enable" ] || return 1
+
+		# Keep PWM driven low at zero duty; the board has a pull-up.
+		# Leave duty and cooling state under the kernel thermal governor.
+		printf '%s\n' 2 > "$hwmon/pwm1_enable"
+		return $?
+	done
+
+	return 1
+}
+
+start() {
+	local attempt=0
+
+	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "friendlyarm,nanopi-neo3-plus" ] || return 0
+	while [ "$attempt" -lt 5 ]; do
+		configure_fan && return 0
+		attempt=$((attempt + 1))
+		[ "$attempt" -ge 5 ] || sleep 1
+	done
+
+	logger -t neo3-fan 'Unable to configure the PWM fan stop mode'
+	return 1
+}

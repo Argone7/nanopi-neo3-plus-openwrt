@@ -2,7 +2,7 @@ diff --git a/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanop
 new file mode 100644
 --- /dev/null
 +++ b/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,355 @@
 +Subject: [PATCH] arm64: dts: rockchip: add FriendlyElec NanoPi NEO3 Plus
 +
 +Describe the microSD slot, UART0, Gigabit Ethernet PHY and GPIO
@@ -11,6 +11,9 @@ new file mode 100644
 +a 150 MHz limit using the board's switchable 1.8/3.3 V SD I/O supply.
 +Enable the eMMC module socket in 8-bit HS200 mode with fixed 3.3 V
 +VCC and 1.8 V VCCQ supplies. Keep microSD as mmc0 and eMMC as mmc1.
++Describe the HYM8563 RTC on I2C1 M0 and the 20 kHz PWM4 M0 fan.
++Use standard thermal cooling maps at 55, 65 and 75 degrees Celsius
++without changing the existing CPU throttling or critical trips.
 +
 +Hardware references are the FriendlyElec rev2601 schematic, the vendor
 +rk3528-nanopi-rev02 DTS and Armbian's NanoPi NEO3 Plus DTS.
@@ -27,13 +30,14 @@ new file mode 100644
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2f.dtb
 +--- /dev/null
 ++++ b/arch/arm64/boot/dts/rockchip/rk3528-nanopi-neo3-plus.dts
-+@@ -0,0 +1,247 @@
++@@ -0,0 +1,327 @@
 ++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 ++
 ++/dts-v1/;
 ++
 ++#include <dt-bindings/gpio/gpio.h>
 ++#include <dt-bindings/input/input.h>
+++#include <dt-bindings/interrupt-controller/irq.h>
 ++#include <dt-bindings/leds/common.h>
 ++#include <dt-bindings/pwm/pwm.h>
 ++
@@ -51,11 +55,20 @@ new file mode 100644
 ++		led-upgrade = &sys_led;
 ++		mmc0 = &sdmmc;
 ++		mmc1 = &sdhci;
+++		rtc0 = &hym8563;
 ++		serial0 = &uart0;
 ++	};
 ++
 ++	chosen {
 ++		stdout-path = "serial0:1500000n8";
+++	};
+++
+++	fan: pwm-fan {
+++		compatible = "pwm-fan";
+++		#cooling-cells = <2>;
+++		cooling-levels = <0 128 192 255>;
+++		fan-supply = <&vcc5v0_sys>;
+++		pwms = <&pwm4 0 50000 0>;
 ++	};
 ++
 ++	gpio-keys {
@@ -188,6 +201,24 @@ new file mode 100644
 ++	status = "okay";
 ++};
 ++
+++&i2c1 {
+++	pinctrl-0 = <&i2c1m0_xfer>;
+++	pinctrl-names = "default";
+++
+++	status = "okay";
+++
+++	hym8563: rtc@51 {
+++		compatible = "haoyu,hym8563";
+++		reg = <0x51>;
+++		#clock-cells = <0>;
+++		interrupt-parent = <&gpio4>;
+++		interrupts = <RK_PC1 IRQ_TYPE_LEVEL_LOW>;
+++		pinctrl-0 = <&rtc_int_pin>;
+++		pinctrl-names = "default";
+++		wakeup-source;
+++	};
+++};
+++
 ++&mdio1 {
 ++	reset-gpios = <&gpio4 RK_PC2 GPIO_ACTIVE_LOW>;
 ++	reset-delay-us = <20000>;
@@ -219,6 +250,12 @@ new file mode 100644
 ++		};
 ++	};
 ++
+++	rtc {
+++		rtc_int_pin: rtc-int-pin {
+++			rockchip,pins = <4 RK_PC1 RK_FUNC_GPIO &pcfg_pull_up>;
+++		};
+++	};
+++
 ++	sdmmc {
 ++		sd_power_pin: sd-power-pin {
 ++			rockchip,pins = <4 RK_PA1 RK_FUNC_GPIO &pcfg_pull_none>;
@@ -232,6 +269,13 @@ new file mode 100644
 ++
 ++&pwm1 {
 ++	pinctrl-0 = <&pwm1m0_pins>;
+++	pinctrl-names = "default";
+++
+++	status = "okay";
+++};
+++
+++&pwm4 {
+++	pinctrl-0 = <&pwm4m0_pins>;
 ++	pinctrl-names = "default";
 ++
 ++	status = "okay";
@@ -263,6 +307,45 @@ new file mode 100644
 ++	vqmmc-supply = <&vccio_sd>;
 ++
 ++	status = "okay";
+++};
+++
+++&soc_thermal {
+++	trips {
+++		fan_warm: fan-warm {
+++			temperature = <55000>;
+++			hysteresis = <5000>;
+++			type = "active";
+++		};
+++
+++		fan_hot: fan-hot {
+++			temperature = <65000>;
+++			hysteresis = <5000>;
+++			type = "active";
+++		};
+++
+++		fan_very_hot: fan-very-hot {
+++			temperature = <75000>;
+++			hysteresis = <5000>;
+++			type = "active";
+++		};
+++	};
+++
+++	cooling-maps {
+++		fan-map0 {
+++			trip = <&fan_warm>;
+++			cooling-device = <&fan 1 1>;
+++		};
+++
+++		fan-map1 {
+++			trip = <&fan_hot>;
+++			cooling-device = <&fan 2 2>;
+++		};
+++
+++		fan-map2 {
+++			trip = <&fan_very_hot>;
+++			cooling-device = <&fan 3 3>;
+++		};
+++	};
 ++};
 ++
 ++&tsadc {
