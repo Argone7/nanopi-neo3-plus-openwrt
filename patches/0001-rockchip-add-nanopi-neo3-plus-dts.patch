@@ -2,13 +2,15 @@ diff --git a/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanop
 new file mode 100644
 --- /dev/null
 +++ b/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,272 @@
 +Subject: [PATCH] arm64: dts: rockchip: add FriendlyElec NanoPi NEO3 Plus
 +
 +Describe the microSD slot, UART0, Gigabit Ethernet PHY and GPIO
 +controls on the NanoPi NEO3 Plus. Use the RK3528 SoC nodes already
 +available through the OpenWrt Rockchip backports. Enable SDR104 with
 +a 150 MHz limit using the board's switchable 1.8/3.3 V SD I/O supply.
++Enable the eMMC module socket in 8-bit HS200 mode with fixed 3.3 V
++VCC and 1.8 V VCCQ supplies. Keep microSD as mmc0 and eMMC as mmc1.
 +
 +Hardware references are the FriendlyElec rev2601 schematic, the vendor
 +rk3528-nanopi-rev02 DTS and Armbian's NanoPi NEO3 Plus DTS.
@@ -25,7 +27,7 @@ new file mode 100644
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2f.dtb
 +--- /dev/null
 ++++ b/arch/arm64/boot/dts/rockchip/rk3528-nanopi-neo3-plus.dts
-+@@ -0,0 +1,222 @@
++@@ -0,0 +1,247 @@
 ++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 ++
 ++/dts-v1/;
@@ -48,6 +50,7 @@ new file mode 100644
 ++		led-running = &user_led;
 ++		led-upgrade = &sys_led;
 ++		mmc0 = &sdmmc;
+++		mmc1 = &sdhci;
 ++		serial0 = &uart0;
 ++	};
 ++
@@ -83,6 +86,16 @@ new file mode 100644
 ++			function = LED_FUNCTION_STATUS;
 ++			gpios = <&gpio4 RK_PB1 GPIO_ACTIVE_HIGH>;
 ++		};
+++	};
+++
+++	vcc_1v8: regulator-vcc-1v8 {
+++		compatible = "regulator-fixed";
+++		regulator-name = "vcc_1v8";
+++		regulator-always-on;
+++		regulator-boot-on;
+++		regulator-min-microvolt = <1800000>;
+++		regulator-max-microvolt = <1800000>;
+++		vin-supply = <&vcc5v0_sys>;
 ++	};
 ++
 ++	vcc_3v3: regulator-vcc-3v3 {
@@ -220,6 +233,20 @@ new file mode 100644
 ++&pwm1 {
 ++	pinctrl-0 = <&pwm1m0_pins>;
 ++	pinctrl-names = "default";
+++
+++	status = "okay";
+++};
+++
+++&sdhci {
+++	bus-width = <8>;
+++	cap-mmc-highspeed;
+++	max-frequency = <200000000>;
+++	mmc-hs200-1_8v;
+++	no-sd;
+++	no-sdio;
+++	non-removable;
+++	vmmc-supply = <&vcc_3v3>;
+++	vqmmc-supply = <&vcc_1v8>;
 ++
 ++	status = "okay";
 ++};
