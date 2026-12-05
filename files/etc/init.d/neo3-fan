@@ -23,6 +23,10 @@ start() {
 	local attempt=0
 
 	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "friendlyarm,nanopi-neo3-plus" ] || return 0
+	# The PWM fan package is optional. Configure it after installation and reboot.
+	if [ ! -d /sys/module/pwm_fan ] && [ ! -e "/lib/modules/$(uname -r)/pwm-fan.ko" ]; then
+		return 0
+	fi
 	while [ "$attempt" -lt 5 ]; do
 		configure_fan && return 0
 		attempt=$((attempt + 1))

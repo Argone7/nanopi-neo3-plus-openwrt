@@ -15,6 +15,8 @@ jobs=${BUILD_JOBS:-$(nproc)}
 openwrt_tag=v25.12.6
 openwrt_commit=64900e756efa667774214f9c6b17c113222e01f7
 packages_commit=093d551675b1119a06ef224d419905e8d6b2af1a
+kernel_version=6.12.112
+official_kernel_abi=5eacf764ba9415e5d7ff4aecb2e45c4d
 device=friendlyarm_nanopi-neo3-plus
 image_name=openwrt-${openwrt_tag#v}-rockchip-armv8-${device}-ext4-sd.img.gz
 
@@ -34,8 +36,28 @@ if [[ $build_parent =~ [[:space:]] ]]; then
     exit 2
 fi
 work_dir=$(mktemp -d "$build_parent/nanopi-openwrt.XXXXXXXX")
-trap 'status=$?; if (( status == 0 )); then rm -rf -- "$work_dir"; else printf "Build directory: %s\n" "$work_dir" >&2; fi' EXIT
 source_dir="$work_dir/openwrt"
+collect_diagnostics() {
+    local diagnostic diagnostic_name
+    mkdir -p -- "$output_dir/diagnostics"
+    for diagnostic in .config tmp/neo3-kernel.config.target \
+        tmp/neo3-kernel.config.override tmp/neo3-kernel.config.set; do
+        if [[ -f "$source_dir/$diagnostic" ]]; then
+            diagnostic_name=${diagnostic##*/}
+            [[ $diagnostic_name != .config ]] || diagnostic_name=build.config
+            cp -- "$source_dir/$diagnostic" "$output_dir/diagnostics/$diagnostic_name"
+        fi
+    done
+    for diagnostic in "$source_dir"/build_dir/target-*/linux-rockchip_armv8/linux-"$kernel_version"/.config \
+        "$source_dir"/build_dir/target-*/linux-rockchip_armv8/linux-"$kernel_version"/.config.set \
+        "$source_dir"/build_dir/target-*/linux-rockchip_armv8/linux-"$kernel_version"/.vermagic; do
+        if [[ -f "$diagnostic" ]]; then
+            diagnostic_name=${diagnostic##*/}
+            cp -- "$diagnostic" "$output_dir/diagnostics/kernel$diagnostic_name"
+        fi
+    done
+}
+trap 'status=$?; if (( status == 0 )); then rm -rf -- "$work_dir"; else printf "Build directory: %s\n" "$work_dir" >&2; collect_diagnostics || true; fi' EXIT
 
 git -c core.autocrlf=false clone --quiet --depth 1 --single-branch \
     --branch "$openwrt_tag" https://github.com/openwrt/openwrt.git "$source_dir"
@@ -78,14 +100,14 @@ fi
 # Load the requested configuration only after the feed operations finish.
 cp -- "$repo_dir/config/openwrt-25.12.6.config" .config
 make defconfig
-for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES; do
+for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES ALL_KMODS; do
     if ! grep -qx "CONFIG_$option=y" .config; then
         echo "Missing required OpenWrt option CONFIG_$option" >&2
         exit 1
     fi
 done
 while IFS= read -r setting; do
-    if [[ $setting == CONFIG_PACKAGE_*=y || $setting == '# CONFIG_PACKAGE_'*' is not set' ]]; then
+    if [[ $setting == CONFIG_PACKAGE_*=y || $setting == CONFIG_PACKAGE_*=m || $setting == '# CONFIG_PACKAGE_'*' is not set' ]]; then
         if ! grep -Fxq -- "$setting" .config; then
             echo "Package selection was not retained: $setting" >&2
             exit 1
@@ -99,44 +121,81 @@ fi
 
 check_kernel_config() {
     local config_file=$1 option
-    for option in HWMON PWM PWM_ROCKCHIP SENSORS_PWM_FAN THERMAL THERMAL_OF \
+    for option in HWMON PWM PWM_ROCKCHIP THERMAL THERMAL_OF \
         OF I2C_RK3X RTC_CLASS RTC_DRV_HYM8563 RTC_HCTOSYS RTC_SYSTOHC; do
         if ! grep -Fxq "CONFIG_$option=y" "$config_file"; then
             echo "Missing built-in kernel option CONFIG_$option in $config_file" >&2
             exit 1
         fi
     done
+    grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' "$config_file"
+    grep -Fxq '# CONFIG_KALLSYMS is not set' "$config_file"
     grep -Fxq 'CONFIG_RTC_HCTOSYS_DEVICE="rtc0"' "$config_file"
     grep -Fxq 'CONFIG_RTC_SYSTOHC_DEVICE="rtc0"' "$config_file"
 }
 
-# Check the pinned release's target/package merge before compiling the toolchain.
-# Its m+ merge preserves target built-ins when the kmod package is not selected.
+check_kernel_abi() {
+    local config_file=$1 abi
+    abi=$(grep '=[ym]' "$config_file" | LC_ALL=C sort | md5sum)
+    abi=${abi%% *}
+    printf 'OpenWrt kernel ABI: %s (expected %s)\n' "$abi" "$official_kernel_abi"
+    if [[ $abi != "$official_kernel_abi" ]]; then
+        echo 'The effective kernel configuration does not match the official rockchip/armv8 ABI.' >&2
+        return 1
+    fi
+}
+
+# Reproduce Kernel/Configure/Default from the pinned kernel-defaults.mk,
+# including its forced KALLSYMS entries and Kernel/SetNoInitramfs step.
+# This computes the upstream ABI naturally before compiling the toolchain.
 kernel_preflight=tmp/neo3-kernel.config
 scripts/kconfig.pl '+' target/linux/generic/config-6.12 \
     target/linux/rockchip/armv8/config-6.12 > "$kernel_preflight.target"
 awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' \
     .config >> "$kernel_preflight.target"
+printf '%s\n' '# CONFIG_KALLSYMS_EXTRA_PASS is not set' \
+    '# CONFIG_KALLSYMS_ALL is not set' 'CONFIG_KALLSYMS_UNCOMPRESSED=y' \
+    >> "$kernel_preflight.target"
 scripts/package-metadata.pl kconfig tmp/.packageinfo .config 6.12 > "$kernel_preflight.override"
 scripts/kconfig.pl 'm+' '+' "$kernel_preflight.target" /dev/null \
-    "$kernel_preflight.override" > "$kernel_preflight.set"
+    "$kernel_preflight.override" > "$kernel_preflight.merged"
+grep -v INITRAMFS "$kernel_preflight.merged" > "$kernel_preflight.set"
+printf '%s\n' 'CONFIG_INITRAMFS_SOURCE=""' '# CONFIG_INITRAMFS_FORCE is not set' \
+    '# CONFIG_INITRAMFS_PRESERVE_MTIME is not set' >> "$kernel_preflight.set"
 check_kernel_config "$kernel_preflight.set"
-echo 'RTC and PWM fan built-in configuration preflight: PASS'
+check_kernel_abi "$kernel_preflight.set"
+echo 'Official kernel ABI, built-in RTC and modular PWM fan preflight: PASS'
 
 make -j"$jobs" download
 make -j"$jobs" V=s
 
 shopt -s nullglob
-kernel_configs=(build_dir/target-*/linux-rockchip_armv8/linux-6.12.112/.config)
+kernel_configs=(build_dir/target-*/linux-rockchip_armv8/linux-"$kernel_version"/.config)
 if (( ${#kernel_configs[@]} != 1 )); then
     echo 'Expected one configured Linux kernel for the selected target.' >&2
     exit 1
 fi
 check_kernel_config "${kernel_configs[0]}"
 kernel_dir=${kernel_configs[0]%/.config}
-grep -Eq '(^|/)drivers/hwmon/pwm-fan[.]ko$' "$kernel_dir/modules.builtin"
+check_kernel_abi "$kernel_dir/.config.set"
+if [[ $(cat "$kernel_dir/.vermagic") != "$official_kernel_abi" ]]; then
+    echo 'The generated kernel .vermagic does not match the official ABI.' >&2
+    exit 1
+fi
+if grep -Eq '(^|/)drivers/hwmon/pwm-fan[.]ko$' "$kernel_dir/modules.builtin"; then
+    echo 'The PWM fan driver must be a module, not built into the kernel.' >&2
+    exit 1
+fi
+test -s "$kernel_dir/drivers/hwmon/pwm-fan.ko"
 grep -Eq '(^|/)drivers/rtc/rtc-hym8563[.]ko$' "$kernel_dir/modules.builtin"
-echo 'RTC and PWM fan linked into the kernel: PASS'
+root_dirs=(build_dir/target-*/root-rockchip)
+if (( ${#root_dirs[@]} != 1 )); then
+    echo 'Expected one root filesystem for the selected device.' >&2
+    exit 1
+fi
+test ! -e "${root_dirs[0]}/lib/modules/$kernel_version/pwm-fan.ko"
+test ! -e "${root_dirs[0]}/lib/apk/packages/kmod-hwmon-pwmfan.list"
+echo 'Official kernel ABI, built-in RTC and PWM fan absent from rootfs: PASS'
 
 image="bin/targets/rockchip/armv8/$image_name"
 test -s "$image"
@@ -194,11 +253,22 @@ if (( ${#manifests[@]} != 1 )); then
     exit 1
 fi
 install -m 0644 -- "${manifests[0]}" "$output_dir/packages.manifest"
+grep -Fxq "kernel - $kernel_version~$official_kernel_abi-r1" "$output_dir/packages.manifest"
+if grep -Eq '^(kmod-hwmon-pwmfan|luci-app-attendedsysupgrade|attendedsysupgrade-common) - ' "$output_dir/packages.manifest"; then
+    echo 'An excluded package is present in the image manifest.' >&2
+    exit 1
+fi
+install -m 0644 -- "$kernel_dir/.config" "$output_dir/kernel.config"
+install -m 0644 -- "$kernel_dir/.config.set" "$output_dir/kernel.config.set"
+install -m 0644 -- "$kernel_dir/.vermagic" "$output_dir/kernel.vermagic"
+install -m 0644 -- "$kernel_dir/Module.symvers" "$output_dir/Module.symvers"
 uboot_sha256=$(sha256sum -- "$uboot")
 (
     cd -- "$output_dir"
     printf '%s\n' "OpenWrt $openwrt_tag $openwrt_commit" \
         "Packages feed $packages_commit + upstream fix 9edff735c87c0955998e134164fd4bff8ad54b44" \
-        "U-Boot SHA-256 ${uboot_sha256%% *}" > build-info.txt
-    sha256sum -- "$image_name" build.config build-info.txt packages.manifest > SHA256SUMS
+        "U-Boot SHA-256 ${uboot_sha256%% *}" \
+        "Kernel ABI $official_kernel_abi (official OpenWrt $openwrt_tag rockchip/armv8)" > build-info.txt
+    sha256sum -- "$image_name" build.config build-info.txt packages.manifest \
+        kernel.config kernel.config.set kernel.vermagic Module.symvers > SHA256SUMS
 )
