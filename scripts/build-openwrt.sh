@@ -41,7 +41,9 @@ collect_diagnostics() {
     local diagnostic diagnostic_name
     mkdir -p -- "$output_dir/diagnostics"
     for diagnostic in .config tmp/neo3-kernel.config.target \
-        tmp/neo3-kernel.config.override tmp/neo3-kernel.config.set; do
+        tmp/neo3-kernel.config.override tmp/neo3-kernel.config.set \
+        tmp/official-kernel.build.config tmp/official-kernel.target \
+        tmp/official-kernel.override tmp/official-kernel.set; do
         if [[ -f "$source_dir/$diagnostic" ]]; then
             diagnostic_name=${diagnostic##*/}
             [[ $diagnostic_name != .config ]] || diagnostic_name=build.config
@@ -96,11 +98,41 @@ if [[ -e package/feeds/luci/luci-app-weechat || -L package/feeds/luci/luci-app-w
     echo 'Failed to remove the unused luci-app-weechat feed link.' >&2
     exit 1
 fi
+
+render_kernel_config() {
+    local config_base=$1
+    scripts/kconfig.pl '+' target/linux/generic/config-6.12 \
+        target/linux/rockchip/armv8/config-6.12 > "$config_base.target"
+    awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' \
+        .config >> "$config_base.target"
+    printf '%s\n' '# CONFIG_KALLSYMS_EXTRA_PASS is not set' \
+        '# CONFIG_KALLSYMS_ALL is not set' 'CONFIG_KALLSYMS_UNCOMPRESSED=y' \
+        >> "$config_base.target"
+    scripts/package-metadata.pl kconfig tmp/.packageinfo .config 6.12 > "$config_base.override"
+    scripts/kconfig.pl 'm+' '+' "$config_base.target" /dev/null \
+        "$config_base.override" > "$config_base.merged"
+    grep -v INITRAMFS "$config_base.merged" > "$config_base.set"
+    printf '%s\n' 'CONFIG_INITRAMFS_SOURCE=""' '# CONFIG_INITRAMFS_FORCE is not set' \
+        '# CONFIG_INITRAMFS_PRESERVE_MTIME is not set' >> "$config_base.set"
+}
+
+# Render a reference from the release's pinned build settings using
+# exactly the same sources and metadata. It is never used as the image config.
+official_seed=tmp/official-kernel.seed
+curl --fail --location --retry 3 --output "$official_seed" \
+    https://downloads.openwrt.org/releases/25.12.6/targets/rockchip/armv8/config.buildinfo
+printf '%s  %s\n' e411be5a75ad92c38b816d8e577d81e49ba362b47bbbeccec195a2ddb7f61ea7 \
+    "$official_seed" | sha256sum --check --strict
+cp -- "$official_seed" .config
+make defconfig
+cp -- .config tmp/official-kernel.build.config
+render_kernel_config tmp/official-kernel
+
 # feeds commands may refresh .config before all package definitions exist.
 # Load the requested configuration only after the feed operations finish.
 cp -- "$repo_dir/config/openwrt-25.12.6.config" .config
 make defconfig
-for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES ALL_KMODS; do
+for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS VERSION_FILENAMES ALL_KMODS BUILDBOT PER_FEED_REPO; do
     if ! grep -qx "CONFIG_$option=y" .config; then
         echo "Missing required OpenWrt option CONFIG_$option" >&2
         exit 1
@@ -149,21 +181,16 @@ check_kernel_abi() {
 # including its forced KALLSYMS entries and Kernel/SetNoInitramfs step.
 # This computes the upstream ABI naturally before compiling the toolchain.
 kernel_preflight=tmp/neo3-kernel.config
-scripts/kconfig.pl '+' target/linux/generic/config-6.12 \
-    target/linux/rockchip/armv8/config-6.12 > "$kernel_preflight.target"
-awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' \
-    .config >> "$kernel_preflight.target"
-printf '%s\n' '# CONFIG_KALLSYMS_EXTRA_PASS is not set' \
-    '# CONFIG_KALLSYMS_ALL is not set' 'CONFIG_KALLSYMS_UNCOMPRESSED=y' \
-    >> "$kernel_preflight.target"
-scripts/package-metadata.pl kconfig tmp/.packageinfo .config 6.12 > "$kernel_preflight.override"
-scripts/kconfig.pl 'm+' '+' "$kernel_preflight.target" /dev/null \
-    "$kernel_preflight.override" > "$kernel_preflight.merged"
-grep -v INITRAMFS "$kernel_preflight.merged" > "$kernel_preflight.set"
-printf '%s\n' 'CONFIG_INITRAMFS_SOURCE=""' '# CONFIG_INITRAMFS_FORCE is not set' \
-    '# CONFIG_INITRAMFS_PRESERVE_MTIME is not set' >> "$kernel_preflight.set"
+render_kernel_config "$kernel_preflight"
 check_kernel_config "$kernel_preflight.set"
-check_kernel_abi "$kernel_preflight.set"
+echo 'Official reference configuration:'
+check_kernel_abi tmp/official-kernel.set
+echo 'NanoPi NEO3 Plus configuration:'
+if ! check_kernel_abi "$kernel_preflight.set"; then
+    diff -u <(grep '=[ym]' tmp/official-kernel.set | LC_ALL=C sort) \
+        <(grep '=[ym]' "$kernel_preflight.set" | LC_ALL=C sort) || true
+    exit 1
+fi
 echo 'Official kernel ABI, built-in RTC and modular PWM fan preflight: PASS'
 
 make -j"$jobs" download
