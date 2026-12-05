@@ -6,10 +6,10 @@
 
 Используются OpenWrt v25.12.6, Linux 6.12.112 и U-Boot v2026.07.
 
-Готовая сборка: [релиз v25.12.6-neo3-plus-r1](https://github.com/Argone7/nanopi-neo3-plus-openwrt/releases/tag/v25.12.6-neo3-plus-r1).
+Готовая сборка: [релиз v25.12.6-neo3-plus-r2](https://github.com/Argone7/nanopi-neo3-plus-openwrt/releases/tag/v25.12.6-neo3-plus-r2).
 
-- [Скачать ext4-образ для microSD (.img.gz)](https://github.com/Argone7/nanopi-neo3-plus-openwrt/releases/download/v25.12.6-neo3-plus-r1/openwrt-25.12.6-rockchip-armv8-friendlyarm_nanopi-neo3-plus-ext4-sd.img.gz)
-- [Контрольные суммы SHA-256](https://github.com/Argone7/nanopi-neo3-plus-openwrt/releases/download/v25.12.6-neo3-plus-r1/SHA256SUMS)
+- [Скачать ext4-образ для microSD (.img.gz)](https://github.com/Argone7/nanopi-neo3-plus-openwrt/releases/download/v25.12.6-neo3-plus-r2/openwrt-25.12.6-rockchip-armv8-friendlyarm_nanopi-neo3-plus-ext4-sd.img.gz)
+- [Контрольные суммы SHA-256](https://github.com/Argone7/nanopi-neo3-plus-openwrt/releases/download/v25.12.6-neo3-plus-r2/SHA256SUMS)
 
 ## Состояние аппаратной поддержки
 
@@ -21,7 +21,7 @@
 | USB Type-A | Включён режим USB 3.0 host/SuperSpeed с поддержкой USB 2.0 |
 | eMMC | Включена в Linux и SPL/U-Boot: 8-битная шина, HS200 до 200 МГц, питание VCC 3,3 В и VCCQ 1,8 В. Работа с модулем и загрузка с eMMC на плате пока не проверялись. |
 | RTC | Включён HYM8563 на I²C1, адрес `0x51`; драйвер встроен в ядро, `hwclock` присутствует в образе. **Не тестировалось** |
-| Вентилятор | Включено автоматическое управление через PWM4, 20 кГц; драйвер встроен в ядро. Пороги 55/65/75 °C, уровни ШИМ 0/128/192/255, гистерезис 5 °C. Двухконтактный разъём не предоставляет измерение RPM. **Не тестировалось** |
+| Вентилятор | Настроено автоматическое управление через PWM4, 20 кГц; драйвер собран как модуль (`CONFIG_SENSORS_PWM_FAN=m`), `kmod-hwmon-pwmfan` не предустановлен. После установки драйвера: пороги 55/65/75 °C, уровни ШИМ 0/128/192/255, гистерезис 5 °C. Двухконтактный разъём не предоставляет измерение RPM. **Не тестировалось** |
 
 ### Поддержка eMMC
 
@@ -53,9 +53,28 @@ firewall4/nftables, netifd, PPP/PPPoE, DHCPv6 и пакетный менедже
 | Базовые утилиты уже входят в стандартный набор | `e2fsprogs` и `partx-utils` входят в стандартный набор rockchip/armv8 и сохранены. |
 
 Текущий проверенный образ содержит **165 пакетов с учётом зависимостей**.
-Удалены `luci-app-attendedsysupgrade`,
+Исключены `luci-app-attendedsysupgrade`, `owut`,
 `attendedsysupgrade-common` и `rpcd-mod-rpcsys`.
 Остальной веб-интерфейс LuCI сохранён.
+
+### ABI ядра и установка драйвера вентилятора
+
+ABI ядра совпадает с официальной сборкой OpenWrt 25.12.6 rockchip/armv8:
+`5eacf764ba9415e5d7ff4aecb2e45c4d`.
+В APK уже настроен официальный репозиторий модулей для этого ABI:
+
+```text
+https://downloads.openwrt.org/releases/25.12.6/targets/rockchip/armv8/kmods/6.12.112-1-5eacf764ba9415e5d7ff4aecb2e45c4d/packages.adb
+```
+
+Для установки драйвера вентилятора выполните от root:
+
+```sh
+apk update && apk add kmod-hwmon-pwmfan && reboot
+```
+
+После перезагрузки модуль загружается автоматически, а скрипт платы
+настраивает режим остановки вентилятора. RTC использует встроенный драйвер.
 
 ### Набор для USB-модемов
 
@@ -98,9 +117,17 @@ cd / && sh /etc/expand-root.sh && sh /etc/uci-defaults/70-rootpt-resize
 
 ## Запись образа и первый запуск
 
-Скачайте из релиза образ `.img.gz` и файлы `SHA256SUMS`, `build.config`,
-`packages.manifest`, `build-info.txt` в одну папку. До распаковки образа
-проверьте контрольные суммы всех четырёх файлов:
+Для проверки только образа скачайте `.img.gz` и `SHA256SUMS` в одну папку.
+До распаковки образа выполните:
+
+```sh
+grep 'ext4-sd[.]img[.]gz$' SHA256SUMS | sha256sum -c -
+```
+
+Полный набор релиза — 9 файлов: образ `.img.gz`, `SHA256SUMS`, `build.config`,
+`packages.manifest`, `build-info.txt`, `kernel.config`, `kernel.config.set`,
+`kernel.vermagic` и `Module.symvers`. Если скачаны все файлы, проверьте
+восемь записей из `SHA256SUMS` командой:
 
 ```sh
 sha256sum -c SHA256SUMS
