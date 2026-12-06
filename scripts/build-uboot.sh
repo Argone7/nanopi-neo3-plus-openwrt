@@ -7,9 +7,9 @@ build_parent=${UBOOT_BUILD_DIR:-${TMPDIR:-/tmp}}
 cross_compile=${CROSS_COMPILE:-aarch64-linux-gnu-}
 jobs=${BUILD_JOBS:-$(nproc)}
 
-uboot_version=v2026.07
-uboot_commit=ece349ade2973e220f524ce59e59711cc919263f
-# Use the RK3528 blobs pinned by OpenWrt 25.12.
+uboot_version=v2026.10
+uboot_commit=5508406582f6f7120dce0c4b3059819a41788db2
+# Use the RK3528 blobs pinned by the OpenWrt main build.
 rkbin_commit=74213af1e952c4683d2e35952507133b61394862
 ddr_blob=rk3528_ddr_1056MHz_v1.11.bin
 bl31_blob=rk3528_bl31_v1.20.elf

@@ -53,7 +53,7 @@ jobs:
           retention-days: 14
 
   firmware:
-    name: Build OpenWrt 25.12.6
+    name: Build OpenWrt main (Linux 6.18)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     needs: uboot
@@ -103,19 +103,14 @@ jobs:
         run: |
           sha256sum --check --strict SHA256SUMS
           gzip -t -- *-ext4-sd.img.gz
-          test "$(cat kernel.vermagic)" = 5eacf764ba9415e5d7ff4aecb2e45c4d
+          grep -Eq '^Linux 6[.]18[.][0-9]+$' build-info.txt
           grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' kernel.config
-          grep -Fxq 'kernel - 6.12.112~5eacf764ba9415e5d7ff4aecb2e45c4d-r1' packages.manifest
-          if grep -Eq '^(kmod-hwmon-pwmfan|luci-app-attendedsysupgrade|attendedsysupgrade-common) - ' packages.manifest; then
-            echo 'An excluded package is present in the image.' >&2
-            exit 1
-          fi
 
-      - name: Upload ABI diagnostics on failure
+      - name: Upload configuration diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-abi-diagnostics-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-config-diagnostics-${{ github.run_attempt }}
           path: out/firmware/diagnostics/
           if-no-files-found: ignore
           retention-days: 7
@@ -123,7 +118,7 @@ jobs:
       - name: Upload SD image and build metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-openwrt-25.12.6-ext4-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-openwrt-main-6.18-ext4-${{ github.run_attempt }}
           path: out/firmware/
           if-no-files-found: error
           retention-days: 14

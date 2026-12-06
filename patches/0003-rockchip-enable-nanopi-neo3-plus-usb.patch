@@ -1,7 +1,7 @@
-diff --git a/target/linux/rockchip/patches-6.12/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch b/target/linux/rockchip/patches-6.12/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch
+diff --git a/target/linux/rockchip/patches-6.18/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch b/target/linux/rockchip/patches-6.18/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch
 new file mode 100644
 --- /dev/null
-+++ b/target/linux/rockchip/patches-6.12/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch
++++ b/target/linux/rockchip/patches-6.18/186-arm64-dts-rockchip-enable-nanopi-neo3-plus-usb.patch
 @@ -0,0 +1,72 @@
 +Subject: [PATCH] arm64: dts: rockchip: enable NanoPi NEO3 Plus USB3 host
 +

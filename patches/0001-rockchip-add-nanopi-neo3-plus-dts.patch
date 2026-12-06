@@ -1,8 +1,8 @@
-diff --git a/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch b/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
+diff --git a/target/linux/rockchip/patches-6.18/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch b/target/linux/rockchip/patches-6.18/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
 new file mode 100644
 --- /dev/null
-+++ b/target/linux/rockchip/patches-6.12/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
-@@ -0,0 +1,355 @@
++++ b/target/linux/rockchip/patches-6.18/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
+@@ -0,0 +1,354 @@
 +Subject: [PATCH] arm64: dts: rockchip: add FriendlyElec NanoPi NEO3 Plus
 +
 +Describe the microSD slot, UART0, Gigabit Ethernet PHY and GPIO
@@ -20,14 +20,13 @@ new file mode 100644
 +
 +--- a/arch/arm64/boot/dts/rockchip/Makefile
 ++++ b/arch/arm64/boot/dts/rockchip/Makefile
-+@@ -77,6 +77,7 @@ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3399-sapphire.dtb
-+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3399-sapphire-excavator.dtb
-+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3399pro-rock-pi-n10.dtb
-+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-hinlink-h28k.dtb
++@@ -93,5 +93,6 @@
 ++dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-nanopi-neo3-plus.dtb
++ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-nanopi-zero2.dtb
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-radxa-e20c.dtb
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2a.dtb
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2f.dtb
++ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3562-evb2-v10.dtb
 +--- /dev/null
 ++++ b/arch/arm64/boot/dts/rockchip/rk3528-nanopi-neo3-plus.dts
 +@@ -0,0 +1,327 @@

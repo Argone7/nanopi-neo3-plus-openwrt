@@ -1,7 +1,7 @@
-diff --git a/target/linux/rockchip/patches-6.12/187-pmdomain-rockchip-keep-rk3528-vo-active.patch b/target/linux/rockchip/patches-6.12/187-pmdomain-rockchip-keep-rk3528-vo-active.patch
+diff --git a/target/linux/rockchip/patches-6.18/187-pmdomain-rockchip-keep-rk3528-vo-active.patch b/target/linux/rockchip/patches-6.18/187-pmdomain-rockchip-keep-rk3528-vo-active.patch
 new file mode 100644
 --- /dev/null
-+++ b/target/linux/rockchip/patches-6.12/187-pmdomain-rockchip-keep-rk3528-vo-active.patch
++++ b/target/linux/rockchip/patches-6.18/187-pmdomain-rockchip-keep-rk3528-vo-active.patch
 @@ -0,0 +1,43 @@
 +Subject: [PATCH] pmdomain: rockchip: keep RK3528 VO out of idle
 +
@@ -32,7 +32,7 @@ new file mode 100644
 +
 +--- a/drivers/pmdomain/rockchip/pm-domains.c
 ++++ b/drivers/pmdomain/rockchip/pm-domains.c
-+@@ -587,6 +587,13 @@
++@@ -617,6 +617,13 @@
 + 	struct rockchip_pmu *pmu = pd->pmu;
 + 	int ret;
 + 
@@ -43,6 +43,6 @@ new file mode 100644
 ++	    pd->info == &pmu->info->domain_info[RK3528_PD_VO])
 ++		return 0;
 ++
-+ 	mutex_lock(&pmu->mutex);
++ 	guard(mutex)(&pmu->mutex);
 + 
-+ 	if (rockchip_pmu_domain_is_on(pd) != power_on) {
++ 	if (rockchip_pmu_domain_is_on(pd) == power_on)
