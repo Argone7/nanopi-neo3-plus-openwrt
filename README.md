@@ -1,8 +1,10 @@
 # OpenWrt для NanoPi NEO3 Plus
 
-Ветка `openwrt-main-linux-6.18` собирает образ для microSD на базе OpenWrt
-`main` с Linux 6.18.66 и U-Boot v2026.10. Образ и `SHA256SUMS` доступны
-в артефакте `nanopi-neo3-plus-openwrt-main-6.18-ext4-*` успешного запуска
+Ветка `openwrt-main-linux-6.18` собирает образы ext4 и SquashFS для microSD
+на базе OpenWrt `main` с Linux 6.18.66, U-Boot v2026.10 и исправлением VO.
+Оба файла `*-sysupgrade.img.gz` содержат полные образы диска с метаданными
+OpenWrt. Образы и `SHA256SUMS` доступны в артефакте
+`nanopi-neo3-plus-openwrt-main-6.18-ext4-squashfs-*` успешного запуска
 [GitHub Actions](https://github.com/Argone7/nanopi-neo3-plus-openwrt/actions/workflows/build.yml?query=branch%3Aopenwrt-main-linux-6.18).
 Скрипты локальной сборки в конце документа тоже используют эту базу.
 

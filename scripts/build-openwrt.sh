@@ -15,9 +15,10 @@ jobs=${BUILD_JOBS:-$(nproc)}
 openwrt_commit=60ec95f791f326cd8b0d011ed4e7b324e9f3a07b
 kernel_series=6.18
 device=friendlyarm_nanopi-neo3-plus
+board=friendlyarm,nanopi-neo3-plus
 config="$repo_dir/config/openwrt-main.config"
 target_dir=bin/targets/rockchip/armv8
-image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-ext4-sd.img.gz"
+image_prefix="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device"
 
 if [[ $(uname -s) != Linux || $EUID == 0 ]]; then
     echo 'Build OpenWrt as a non-root user on Linux.' >&2
@@ -77,7 +78,7 @@ done < feeds.conf
 # Load the requested configuration only after the feed operations finish.
 cp -- "$config" .config
 make defconfig
-for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS USE_APK PER_FEED_REPO; do
+for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS TARGET_ROOTFS_SQUASHFS USE_APK PER_FEED_REPO; do
     if ! grep -qx "CONFIG_$option=y" .config; then
         echo "Missing required OpenWrt option CONFIG_$option" >&2
         exit 1
@@ -99,11 +100,6 @@ for package in dnsmasq kmod-hwmon-pwmfan luci-app-attendedsysupgrade attendedsys
 done
 echo 'Selected image packages:'
 grep '^CONFIG_PACKAGE_.*=y$' .config | LC_ALL=C sort
-if grep -qx 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config; then
-    echo 'The OpenWrt SD build must use ext4 only.' >&2
-    exit 1
-fi
-
 make -j"$jobs" download
 make -j"$jobs" V=s
 
@@ -124,60 +120,29 @@ grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' "$kernel_dir/.config"
 test -s "$kernel_dir/drivers/hwmon/pwm-fan.ko"
 grep -Eq '(^|/)drivers/rtc/rtc-hym8563[.]ko$' "$kernel_dir/modules.builtin"
 
-images=("$target_dir"/*-"$device"-ext4-sd.img.gz)
-if (( ${#images[@]} != 1 )); then
-    echo 'Expected one NanoPi NEO3 Plus ext4 SD image.' >&2
-    exit 1
-fi
-image=${images[0]}
-test -s "$image"
-gzip -t -- "$image"
-
-# Check the complete disk image, including the handoff from the U-Boot job.
-python3 - "$image" "$uboot" <<'PY'
-import gzip
-import struct
-import sys
-from pathlib import Path
-
-sector_size = 512
-loader_offset = 64 * sector_size
-loader = Path(sys.argv[2]).read_bytes()
-
-with gzip.open(sys.argv[1], "rb") as image:
-    mbr = image.read(sector_size)
-    if len(mbr) != sector_size or mbr[510:] != b"\x55\xaa":
-        raise SystemExit("Missing MBR signature")
-
-    boot_lba, boot_sectors = struct.unpack_from("<II", mbr, 454)
-    root_lba, root_sectors = struct.unpack_from("<II", mbr, 470)
-    if (
-        boot_lba != 65536
-        or not boot_sectors
-        or root_lba < boot_lba + boot_sectors
-        or not root_sectors
-        or loader_offset + len(loader) > boot_lba * sector_size
-    ):
-        raise SystemExit("Invalid OpenWrt SD partition layout")
-
-    image.seek(loader_offset)
-    if image.read(len(loader)) != loader:
-        raise SystemExit("U-Boot artifact does not match the image at LBA 64")
-
-    for label, lba in (("boot", boot_lba), ("root", root_lba)):
-        image.seek(lba * sector_size + 1024)
-        superblock = image.read(1024)
-        # Verify the filesystem magic and the ext4 extents feature.
-        if (
-            len(superblock) != 1024
-            or superblock[0x38:0x3A] != b"\x53\xef"
-            or not (struct.unpack_from("<I", superblock, 0x60)[0] & 0x40)
-        ):
-            raise SystemExit(f"The {label} partition does not contain ext4")
-PY
-
 mkdir -p -- "$output_dir"
-install -m 0644 -- "$image" "$output_dir/$image_name"
+image_names=()
+for filesystem in ext4 squashfs; do
+    images=("$target_dir"/*-"$device-$filesystem"-sysupgrade.img.gz)
+    if (( ${#images[@]} != 1 )); then
+        echo "Expected one NanoPi NEO3 Plus $filesystem sysupgrade image." >&2
+        exit 1
+    fi
+    image=${images[0]}
+    test -s "$image"
+
+    # fwtool validates and strips the metadata and any signature from stdout.
+    # Keep the original file intact for delivery and sysupgrade.
+    staging_dir/host/bin/fwtool -T -i "$work_dir/image.json" "$image" |
+        gzip -dc > "$work_dir/image.img"
+    python3 "$repo_dir/scripts/check-image.py" "$work_dir/image.img" "$uboot" \
+        "$filesystem" "$work_dir/image.json" "$board"
+
+    image_name="$image_prefix-$filesystem-sysupgrade.img.gz"
+    install -m 0644 -- "$image" "$output_dir/$image_name"
+    image_names+=("$image_name")
+done
+rm -- "$work_dir/image.img" "$work_dir/image.json"
 install -m 0644 -- .config "$output_dir/build.config"
 manifests=("$target_dir"/*.manifest)
 if (( ${#manifests[@]} != 1 )); then
@@ -202,6 +167,6 @@ uboot_sha256=$(sha256sum -- "$uboot")
         "U-Boot SHA-256 ${uboot_sha256%% *}" \
         "Kernel ABI $kernel_abi" > build-info.txt
     install -m 0644 "$repo_dir/config/feeds-main.conf" feeds.conf
-    sha256sum -- "$image_name" build.config build-info.txt packages.manifest feeds.conf \
+    sha256sum -- "${image_names[@]}" build.config build-info.txt packages.manifest feeds.conf \
         kernel.config kernel.config.set kernel.vermagic Module.symvers > SHA256SUMS
 )
