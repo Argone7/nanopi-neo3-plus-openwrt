@@ -2,23 +2,32 @@
 set -euo pipefail
 umask 022
 
-if (( $# != 2 )); then
-    echo "Usage: $0 <u-boot-rockchip.bin> <output-directory>" >&2
+if (( $# != 3 )); then
+    echo "Usage: $0 <u-boot-rockchip.bin> <output-directory> <on|off>" >&2
     exit 2
 fi
 
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 uboot=$(realpath -e -- "$1")
 output_dir=$(realpath -m -- "$2")
+vo_workaround=$3
+case "$vo_workaround" in
+    on) variant=A-vo-on ;;
+    off) variant=B-vo-off ;;
+    *) echo 'The VO workaround must be on or off.' >&2; exit 2 ;;
+esac
 build_parent=${OPENWRT_BUILD_DIR:-${TMPDIR:-/tmp}}
 jobs=${BUILD_JOBS:-$(nproc)}
-openwrt_commit=60ec95f791f326cd8b0d011ed4e7b324e9f3a07b
+openwrt_commit=b3514a451f64d230196cb691e0ec7c15b7364e04
 kernel_series=6.18
 device=friendlyarm_nanopi-neo3-plus
 board=friendlyarm,nanopi-neo3-plus
+board_dts=rk3528-nanopi-neo3-plus
+upstream_dts_commit=6782665f70d67c0541ca6a1619b1dd7ddaf70b53
+upstream_dts_blob=26f7aa4fe1ae9019d6d62b9ed0969f3bff75ab92
 config="$repo_dir/config/openwrt-main.config"
 target_dir=bin/targets/rockchip/armv8
-image_prefix="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device"
+image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-ext4-sysupgrade.img.gz"
 
 if [[ $(uname -s) != Linux || $EUID == 0 ]]; then
     echo 'Build OpenWrt as a non-root user on Linux.' >&2
@@ -60,7 +69,14 @@ git checkout --quiet --detach FETCH_HEAD
 test "$(git rev-parse HEAD)" = "$openwrt_commit"
 grep -Fxq "KERNEL_PATCHVER:=$kernel_series" target/linux/rockchip/Makefile
 
-git apply --whitespace=error-all "$repo_dir"/patches/*.patch
+port_patches=()
+for patch in "$repo_dir"/patches/*.patch; do
+    if [[ $vo_workaround == off && ${patch##*/} == 0004-rockchip-keep-rk3528-vo-active.patch ]]; then
+        continue
+    fi
+    port_patches+=("$patch")
+done
+git apply --whitespace=error-all "${port_patches[@]}"
 install -m 0644 -- "$uboot" .nanopi-neo3-plus-u-boot-rockchip.bin
 cp -a -- "$repo_dir/files" .
 chmod 0755 -- files/etc/init.d/neo3-fan
@@ -78,7 +94,7 @@ done < feeds.conf
 # Load the requested configuration only after the feed operations finish.
 cp -- "$config" .config
 make defconfig
-for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS TARGET_ROOTFS_SQUASHFS USE_APK PER_FEED_REPO; do
+for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS USE_APK PER_FEED_REPO; do
     if ! grep -qx "CONFIG_$option=y" .config; then
         echo "Missing required OpenWrt option CONFIG_$option" >&2
         exit 1
@@ -98,6 +114,10 @@ for package in dnsmasq kmod-hwmon-pwmfan luci-app-attendedsysupgrade attendedsys
         exit 1
     fi
 done
+if grep -Fxq 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config; then
+    echo 'The A/B workflow builds ext4 only.' >&2
+    exit 1
+fi
 echo 'Selected image packages:'
 grep '^CONFIG_PACKAGE_.*=y$' .config | LC_ALL=C sort
 make -j"$jobs" download
@@ -119,30 +139,46 @@ fi
 grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' "$kernel_dir/.config"
 test -s "$kernel_dir/drivers/hwmon/pwm-fan.ko"
 grep -Eq '(^|/)drivers/rtc/rtc-hym8563[.]ko$' "$kernel_dir/modules.builtin"
+for option in USB_DWC3_DUAL_ROLE USB_EHCI_HCD_PLATFORM USB_OHCI_HCD_PLATFORM; do
+    grep -Fxq "CONFIG_$option=y" "$kernel_dir/.config"
+done
+
+kernel_dts="$kernel_dir/arch/arm64/boot/dts/rockchip/$board_dts.dts"
+if [[ $(git hash-object "$kernel_dts") != "$upstream_dts_blob" ]]; then
+    echo 'The board DTS differs from the accepted Linux commit.' >&2
+    exit 1
+fi
+actual_vo=off
+if grep -Fq 'USB PHY probe deferral must not idle the RK3528 VO bus.' \
+    "$kernel_dir/drivers/pmdomain/rockchip/pm-domains.c"; then
+    actual_vo=on
+fi
+if [[ $actual_vo != "$vo_workaround" ]]; then
+    echo "Expected VO workaround $vo_workaround, found $actual_vo in the kernel source." >&2
+    exit 1
+fi
+board_dtb="${kernel_dir%/*}/image-$board_dts.dtb"
+test -s "$board_dtb"
+
+images=("$target_dir"/*-"$device"-ext4-sysupgrade.img.gz)
+if (( ${#images[@]} != 1 )); then
+    echo 'Expected one NanoPi NEO3 Plus ext4 sysupgrade image.' >&2
+    exit 1
+fi
+image=${images[0]}
+test -s "$image"
+
+# fwtool validates and strips the metadata and any signature from stdout.
+# Keep the original file intact for delivery and sysupgrade.
+staging_dir/host/bin/fwtool -T -i "$work_dir/image.json" "$image" |
+    gzip -dc > "$work_dir/image.img"
+python3 "$repo_dir/scripts/check-image.py" "$work_dir/image.img" "$uboot" \
+    ext4 "$work_dir/image.json" "$board"
+rm -- "$work_dir/image.img" "$work_dir/image.json"
 
 mkdir -p -- "$output_dir"
-image_names=()
-for filesystem in ext4 squashfs; do
-    images=("$target_dir"/*-"$device-$filesystem"-sysupgrade.img.gz)
-    if (( ${#images[@]} != 1 )); then
-        echo "Expected one NanoPi NEO3 Plus $filesystem sysupgrade image." >&2
-        exit 1
-    fi
-    image=${images[0]}
-    test -s "$image"
-
-    # fwtool validates and strips the metadata and any signature from stdout.
-    # Keep the original file intact for delivery and sysupgrade.
-    staging_dir/host/bin/fwtool -T -i "$work_dir/image.json" "$image" |
-        gzip -dc > "$work_dir/image.img"
-    python3 "$repo_dir/scripts/check-image.py" "$work_dir/image.img" "$uboot" \
-        "$filesystem" "$work_dir/image.json" "$board"
-
-    image_name="$image_prefix-$filesystem-sysupgrade.img.gz"
-    install -m 0644 -- "$image" "$output_dir/$image_name"
-    image_names+=("$image_name")
-done
-rm -- "$work_dir/image.img" "$work_dir/image.json"
+install -m 0644 -- "$image" "$output_dir/$image_name"
+install -m 0644 -- "$board_dtb" "$output_dir/$board_dts.dtb"
 install -m 0644 -- .config "$output_dir/build.config"
 manifests=("$target_dir"/*.manifest)
 if (( ${#manifests[@]} != 1 )); then
@@ -164,9 +200,11 @@ uboot_sha256=$(sha256sum -- "$uboot")
     cd -- "$output_dir"
     printf '%s\n' "OpenWrt main $openwrt_commit" \
         "Linux $kernel_version" \
+        "Linux board DTS $upstream_dts_commit" \
+        "VO workaround $actual_vo" \
         "U-Boot SHA-256 ${uboot_sha256%% *}" \
         "Kernel ABI $kernel_abi" > build-info.txt
     install -m 0644 "$repo_dir/config/feeds-main.conf" feeds.conf
-    sha256sum -- "${image_names[@]}" build.config build-info.txt packages.manifest feeds.conf \
+    sha256sum -- "$image_name" "$board_dts.dtb" build.config build-info.txt packages.manifest feeds.conf \
         kernel.config kernel.config.set kernel.vermagic Module.symvers > SHA256SUMS
 )

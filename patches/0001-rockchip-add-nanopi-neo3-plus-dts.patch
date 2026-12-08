@@ -1,359 +1,175 @@
-diff --git a/target/linux/rockchip/patches-6.18/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch b/target/linux/rockchip/patches-6.18/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
+diff --git a/target/linux/rockchip/patches-6.18/185-01-dt-bindings-rockchip-add-nanopi-neo3-plus.patch b/target/linux/rockchip/patches-6.18/185-01-dt-bindings-rockchip-add-nanopi-neo3-plus.patch
 new file mode 100644
 --- /dev/null
-+++ b/target/linux/rockchip/patches-6.18/185-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
-@@ -0,0 +1,354 @@
-+Subject: [PATCH] arm64: dts: rockchip: add FriendlyElec NanoPi NEO3 Plus
++++ b/target/linux/rockchip/patches-6.18/185-01-dt-bindings-rockchip-add-nanopi-neo3-plus.patch
+@@ -0,0 +1,28 @@
++From 64ac32ca71400db753449770d81f53c7f41b112d Mon Sep 17 00:00:00 2001
++From: Jonas Karlman <jonas@kwiboo.se>
++Date: Thu, 19 Nov 2026 12:14:31 +0000
++Subject: [PATCH] dt-bindings: arm: rockchip: Add FriendlyElec NanoPi NEO3 Plus
 +
-+Describe the microSD slot, UART0, Gigabit Ethernet PHY and GPIO
-+controls on the NanoPi NEO3 Plus. Use the RK3528 SoC nodes already
-+available through the OpenWrt Rockchip backports. Enable SDR104 with
-+a 150 MHz limit using the board's switchable 1.8/3.3 V SD I/O supply.
-+Enable the eMMC module socket in 8-bit HS200 mode with fixed 3.3 V
-+VCC and 1.8 V VCCQ supplies. Keep microSD as mmc0 and eMMC as mmc1.
-+Describe the HYM8563 RTC on I2C1 M0 and the 20 kHz PWM4 M0 fan.
-+Use standard thermal cooling maps at 55, 65 and 75 degrees Celsius
-+without changing the existing CPU throttling or critical trips.
++The NanoPi NEO3 Plus is a compact headless SBC based on the Rockchip
++RK3528A SoC. It shares its base devicetree with the NanoPi R28S and
++Zero2.
 +
-+Hardware references are the FriendlyElec rev2601 schematic, the vendor
-+rk3528-nanopi-rev02 DTS and Armbian's NanoPi NEO3 Plus DTS.
++Signed-off-by: Jonas Karlman <jonas@kwiboo.se>
++Acked-by: Krzysztof Kozlowski <krzysztof.kozlowski@oss.qualcomm.com>
++Link: https://patch.msgid.link/20261119121433.550704-2-jonas@kwiboo.se
++Signed-off-by: Heiko Stuebner <heiko@sntech.de>
 +
++[OpenWrt: group the boards on the 6.18 binding base]
++---
++--- a/Documentation/devicetree/bindings/arm/rockchip.yaml
+++++ b/Documentation/devicetree/bindings/arm/rockchip.yaml
++@@ -333,4 +333,7 @@ properties:
++-      - description: FriendlyElec NanoPi Zero2
+++      - description: FriendlyElec NanoPi RK3528 series boards
++         items:
++-          - const: friendlyarm,nanopi-zero2
+++          - enum:
+++              - friendlyarm,nanopi-neo3-plus
+++              - friendlyarm,nanopi-r28s
+++              - friendlyarm,nanopi-zero2
++           - const: rockchip,rk3528
+diff --git a/target/linux/rockchip/patches-6.18/185-02-arm64-dts-rockchip-add-nanopi-neo3-plus.patch b/target/linux/rockchip/patches-6.18/185-02-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
+new file mode 100644
+--- /dev/null
++++ b/target/linux/rockchip/patches-6.18/185-02-arm64-dts-rockchip-add-nanopi-neo3-plus.patch
+@@ -0,0 +1,137 @@
++From 6782665f70d67c0541ca6a1619b1dd7ddaf70b53 Mon Sep 17 00:00:00 2001
++From: Jonas Karlman <jonas@kwiboo.se>
++Date: Thu, 19 Nov 2026 12:14:32 +0000
++Subject: [PATCH] arm64: dts: rockchip: Add FriendlyElec NanoPi NEO3 Plus board
++
++The FriendlyElec NanoPi NEO3 Plus is a compact headless SBC based on the
++Rockchip RK3528A SoC. It shares most of its design with the NanoPi R28S
++and NanoPi Zero2 boards.
++
++Specification:
++- Rockchip RK3528A
++- 1GB/2GB LPDDR4/LPDDR4X RAM
++- eMMC module socket
++- MicroSD slot
++- Gigabit Ethernet with Realtek RTL8211F PHY
++- 1x USB 3.0 Type-A host port
++- 1x USB 2.0 Type-C device port
++- 26-pin FPC GPIO connector
++- 2x LEDs (SYS, LED1)
++- HYM8563TS RTC with battery connector
++- Fan and speaker connectors
++- Debug UART and buttons
++- 5V/2A power via USB-C (non-PD) or 2.54mm header
++
++Link: https://wiki.friendlyelec.com/wiki/index.php/NanoPi_NEO3_Plus
++Signed-off-by: Jonas Karlman <jonas@kwiboo.se>
++Link: https://patch.msgid.link/20261119121433.550704-3-jonas@kwiboo.se
++Signed-off-by: Heiko Stuebner <heiko@sntech.de>
++
++[OpenWrt: adjust Makefile context for the 6.18 Rockchip patch stack]
++---
 +--- a/arch/arm64/boot/dts/rockchip/Makefile
 ++++ b/arch/arm64/boot/dts/rockchip/Makefile
-+@@ -93,5 +93,6 @@
++@@ -94,3 +94,4 @@
 ++dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-nanopi-neo3-plus.dtb
++ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-nanopi-r28s.dtb
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-nanopi-zero2.dtb
 + dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-radxa-e20c.dtb
-+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2a.dtb
-+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3528-rock-2f.dtb
-+ dtb-$(CONFIG_ARCH_ROCKCHIP) += rk3562-evb2-v10.dtb
 +--- /dev/null
 ++++ b/arch/arm64/boot/dts/rockchip/rk3528-nanopi-neo3-plus.dts
-+@@ -0,0 +1,327 @@
++@@ -0,0 +1,96 @@
 ++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 ++
 ++/dts-v1/;
 ++
-++#include <dt-bindings/gpio/gpio.h>
-++#include <dt-bindings/input/input.h>
-++#include <dt-bindings/interrupt-controller/irq.h>
-++#include <dt-bindings/leds/common.h>
-++#include <dt-bindings/pwm/pwm.h>
-++
-++#include "rk3528.dtsi"
+++#include "rk3528-nanopi.dtsi"
 ++
 ++/ {
 ++	model = "FriendlyElec NanoPi NEO3 Plus";
 ++	compatible = "friendlyarm,nanopi-neo3-plus", "rockchip,rk3528";
 ++
-++	aliases {
-++		ethernet0 = &gmac1;
-++		led-boot = &sys_led;
-++		led-failsafe = &sys_led;
-++		led-running = &user_led;
-++		led-upgrade = &sys_led;
-++		mmc0 = &sdmmc;
-++		mmc1 = &sdhci;
-++		rtc0 = &hym8563;
-++		serial0 = &uart0;
-++	};
-++
-++	chosen {
-++		stdout-path = "serial0:1500000n8";
-++	};
-++
-++	fan: pwm-fan {
-++		compatible = "pwm-fan";
-++		#cooling-cells = <2>;
-++		cooling-levels = <0 128 192 255>;
-++		fan-supply = <&vcc5v0_sys>;
-++		pwms = <&pwm4 0 50000 0>;
-++	};
-++
 ++	gpio-keys {
 ++		compatible = "gpio-keys";
-++		pinctrl-0 = <&user_button_pin>;
 ++		pinctrl-names = "default";
+++		pinctrl-0 = <&gpio4_b2_usr_btn>;
 ++
 ++		button-user {
+++			debounce-interval = <50>;
 ++			gpios = <&gpio4 RK_PB2 GPIO_ACTIVE_LOW>;
 ++			label = "USER";
 ++			linux,code = <BTN_1>;
+++			wakeup-source;
 ++		};
 ++	};
 ++
-++	leds {
-++		compatible = "gpio-leds";
-++		pinctrl-0 = <&led_pins>;
-++		pinctrl-names = "default";
-++
-++		sys_led: led-0 {
-++			color = <LED_COLOR_ID_RED>;
-++			function = LED_FUNCTION_STATUS;
-++			gpios = <&gpio4 RK_PB0 GPIO_ACTIVE_HIGH>;
-++		};
-++
-++		user_led: led-1 {
-++			color = <LED_COLOR_ID_GREEN>;
-++			function = LED_FUNCTION_STATUS;
-++			gpios = <&gpio4 RK_PB1 GPIO_ACTIVE_HIGH>;
-++		};
-++	};
-++
-++	vcc_1v8: regulator-vcc-1v8 {
+++	vcc0v6_ddr: regulator-0v6-vcc-ddr {
 ++		compatible = "regulator-fixed";
-++		regulator-name = "vcc_1v8";
+++		regulator-name = "vcc0v6_ddr";
 ++		regulator-always-on;
 ++		regulator-boot-on;
-++		regulator-min-microvolt = <1800000>;
-++		regulator-max-microvolt = <1800000>;
+++		regulator-min-microvolt = <600000>;
+++		regulator-max-microvolt = <600000>;
 ++		vin-supply = <&vcc5v0_sys>;
 ++	};
 ++
-++	vcc_3v3: regulator-vcc-3v3 {
+++	usb_host_5v: regulator-5v0-usb-host {
 ++		compatible = "regulator-fixed";
-++		regulator-name = "vcc_3v3";
-++		regulator-always-on;
-++		regulator-boot-on;
-++		regulator-min-microvolt = <3300000>;
-++		regulator-max-microvolt = <3300000>;
-++		vin-supply = <&vcc5v0_sys>;
-++	};
-++
-++	vcc3v3_sd: regulator-vcc3v3-sd {
-++		compatible = "regulator-fixed";
-++		gpio = <&gpio4 RK_PA1 GPIO_ACTIVE_LOW>;
-++		pinctrl-0 = <&sd_power_pin>;
+++		enable-active-high;
+++		gpios = <&gpio4 RK_PB5 GPIO_ACTIVE_HIGH>;
 ++		pinctrl-names = "default";
-++		regulator-name = "vcc3v3_sd";
-++		regulator-boot-on;
-++		regulator-min-microvolt = <3300000>;
-++		regulator-max-microvolt = <3300000>;
-++		vin-supply = <&vcc_3v3>;
-++	};
-++
-++	vcc5v0_sys: regulator-vcc5v0-sys {
-++		compatible = "regulator-fixed";
-++		regulator-name = "vcc5v0_sys";
-++		regulator-always-on;
-++		regulator-boot-on;
+++		pinctrl-0 = <&usb_host_pwren>;
+++		regulator-name = "usb_host_5v";
 ++		regulator-min-microvolt = <5000000>;
 ++		regulator-max-microvolt = <5000000>;
-++	};
-++
-++	vccio_sd: regulator-vccio-sd {
-++		compatible = "regulator-gpio";
-++		gpios = <&gpio4 RK_PB6 GPIO_ACTIVE_HIGH>;
-++		gpios-states = <1>;
-++		pinctrl-0 = <&sd_voltage_pin>;
-++		pinctrl-names = "default";
-++		regulator-name = "vccio_sd";
-++		regulator-min-microvolt = <1800000>;
-++		regulator-max-microvolt = <3300000>;
-++		states = <1800000 0>, <3300000 1>;
 ++		vin-supply = <&vcc5v0_sys>;
 ++	};
-++
-++	vdd_arm: regulator-vdd-arm {
-++		compatible = "pwm-regulator";
-++		pwms = <&pwm1 0 5000 PWM_POLARITY_INVERTED>;
-++		pwm-supply = <&vcc5v0_sys>;
-++		regulator-name = "vdd_arm";
-++		regulator-always-on;
-++		regulator-boot-on;
-++		regulator-min-microvolt = <746000>;
-++		regulator-max-microvolt = <1201000>;
-++		regulator-settling-time-up-us = <250>;
-++	};
 ++};
 ++
-++&cpu0 {
-++	cpu-supply = <&vdd_arm>;
-++};
-++
-++&cpu1 {
-++	cpu-supply = <&vdd_arm>;
-++};
-++
-++&cpu2 {
-++	cpu-supply = <&vdd_arm>;
-++};
-++
-++&cpu3 {
-++	cpu-supply = <&vdd_arm>;
-++};
-++
-++&cpu_opp_table {
-++	/* FriendlyElec rates the RK3528A on this board at up to 1.8 GHz. */
-++	/delete-node/ opp-2016000000;
-++};
-++
-++&gmac1 {
-++	clock_in_out = "output";
-++	phy-handle = <&rtl8211f>;
-++	phy-mode = "rgmii-id";
-++	phy-supply = <&vcc_3v3>;
-++	pinctrl-0 = <&rgmii_miim>, <&rgmii_tx_bus2>, <&rgmii_rx_bus2>,
-++		    <&rgmii_rgmii_clk>, <&rgmii_rgmii_bus>, <&phy_reset_pin>;
-++	pinctrl-names = "default";
-++
+++&combphy {
 ++	status = "okay";
 ++};
 ++
-++&i2c1 {
-++	pinctrl-0 = <&i2c1m0_xfer>;
-++	pinctrl-names = "default";
-++
-++	status = "okay";
-++
-++	hym8563: rtc@51 {
-++		compatible = "haoyu,hym8563";
-++		reg = <0x51>;
-++		#clock-cells = <0>;
-++		interrupt-parent = <&gpio4>;
-++		interrupts = <RK_PC1 IRQ_TYPE_LEVEL_LOW>;
-++		pinctrl-0 = <&rtc_int_pin>;
-++		pinctrl-names = "default";
-++		wakeup-source;
-++	};
-++};
-++
-++&mdio1 {
-++	reset-gpios = <&gpio4 RK_PC2 GPIO_ACTIVE_LOW>;
-++	reset-delay-us = <20000>;
-++	reset-post-delay-us = <100000>;
-++
-++	rtl8211f: ethernet-phy@1 {
-++		compatible = "ethernet-phy-ieee802.3-c22";
-++		reg = <1>;
-++	};
+++&led1 {
+++	default-state = "on";
+++	function = LED_FUNCTION_STATUS;
+++	linux,default-trigger = "default-on";
 ++};
 ++
 ++&pinctrl {
-++	ethernet {
-++		phy_reset_pin: phy-reset-pin {
-++			rockchip,pins = <4 RK_PC2 RK_FUNC_GPIO &pcfg_pull_none>;
-++		};
-++	};
-++
-++	keys {
-++		user_button_pin: user-button-pin {
+++	gpio-keys {
+++		gpio4_b2_usr_btn: gpio4-b2-usr-btn {
 ++			rockchip,pins = <4 RK_PB2 RK_FUNC_GPIO &pcfg_pull_up>;
 ++		};
 ++	};
 ++
-++	leds {
-++		led_pins: led-pins {
-++			rockchip,pins = <4 RK_PB0 RK_FUNC_GPIO &pcfg_pull_none>,
-++					<4 RK_PB1 RK_FUNC_GPIO &pcfg_pull_none>;
-++		};
-++	};
-++
-++	rtc {
-++		rtc_int_pin: rtc-int-pin {
-++			rockchip,pins = <4 RK_PC1 RK_FUNC_GPIO &pcfg_pull_up>;
-++		};
-++	};
-++
-++	sdmmc {
-++		sd_power_pin: sd-power-pin {
-++			rockchip,pins = <4 RK_PA1 RK_FUNC_GPIO &pcfg_pull_none>;
-++		};
-++
-++		sd_voltage_pin: sd-voltage-pin {
-++			rockchip,pins = <4 RK_PB6 RK_FUNC_GPIO &pcfg_pull_none>;
+++	usb {
+++		usb_host_pwren: usb-host-pwren {
+++			rockchip,pins = <4 RK_PB5 RK_FUNC_GPIO &pcfg_pull_none>;
 ++		};
 ++	};
 ++};
 ++
-++&pwm1 {
-++	pinctrl-0 = <&pwm1m0_pins>;
-++	pinctrl-names = "default";
-++
+++&usb_host0_ehci {
 ++	status = "okay";
 ++};
 ++
-++&pwm4 {
-++	pinctrl-0 = <&pwm4m0_pins>;
-++	pinctrl-names = "default";
-++
+++&usb_host0_ohci {
 ++	status = "okay";
 ++};
 ++
-++&sdhci {
-++	bus-width = <8>;
-++	cap-mmc-highspeed;
-++	max-frequency = <200000000>;
-++	mmc-hs200-1_8v;
-++	no-sd;
-++	no-sdio;
-++	non-removable;
-++	vmmc-supply = <&vcc_3v3>;
-++	vqmmc-supply = <&vcc_1v8>;
-++
+++&usb_host0_xhci {
+++	extcon = <&usb2phy>;
 ++	status = "okay";
 ++};
 ++
-++&sdmmc {
-++	bus-width = <4>;
-++	cap-sd-highspeed;
-++	disable-wp;
-++	max-frequency = <150000000>;
-++	no-mmc;
-++	no-sdio;
-++	sd-uhs-sdr104;
-++	vmmc-supply = <&vcc3v3_sd>;
-++	vqmmc-supply = <&vccio_sd>;
-++
+++&usb2phy {
 ++	status = "okay";
 ++};
 ++
-++&soc_thermal {
-++	trips {
-++		fan_warm: fan-warm {
-++			temperature = <55000>;
-++			hysteresis = <5000>;
-++			type = "active";
-++		};
-++
-++		fan_hot: fan-hot {
-++			temperature = <65000>;
-++			hysteresis = <5000>;
-++			type = "active";
-++		};
-++
-++		fan_very_hot: fan-very-hot {
-++			temperature = <75000>;
-++			hysteresis = <5000>;
-++			type = "active";
-++		};
-++	};
-++
-++	cooling-maps {
-++		fan-map0 {
-++			trip = <&fan_warm>;
-++			cooling-device = <&fan 1 1>;
-++		};
-++
-++		fan-map1 {
-++			trip = <&fan_hot>;
-++			cooling-device = <&fan 2 2>;
-++		};
-++
-++		fan-map2 {
-++			trip = <&fan_very_hot>;
-++			cooling-device = <&fan 3 3>;
-++		};
-++	};
-++};
-++
-++&tsadc {
+++&usb2phy_host {
+++	phy-supply = <&usb_host_5v>;
 ++	status = "okay";
 ++};
 ++
-++&uart0 {
-++	pinctrl-0 = <&uart0m0_xfer>;
-++	pinctrl-names = "default";
-++
+++&usb2phy_otg {
 ++	status = "okay";
 ++};

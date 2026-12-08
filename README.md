@@ -1,76 +1,29 @@
-# OpenWrt main для NanoPi NEO3 Plus
+# NanoPi NEO3 Plus — A/B-тест с upstream DTS
 
-Порт для FriendlyElec NanoPi NEO3 Plus на RK3528A. Эта ветка собирает образы
-ext4 и SquashFS с Linux 6.18.66, U-Boot v2026.10 и обходом сбоя домена питания
-VO.
+Эта ветка собирает два ext4-образа для microSD на OpenWrt `main`
+(`b3514a451f64`) с Linux 6.18.66 и общим U-Boot v2026.10.
+В обоих образах используется [принятый DTS NEO3 Plus](https://github.com/torvalds/linux/commit/6782665f70d67c0541ca6a1619b1dd7ddaf70b53)
+и общий `rk3528-nanopi.dtsi` из OpenWrt.
 
-## Образы для microSD
+- `A-vo-on` включает обход перехода домена RK3528 VO в idle.
+- `B-vo-off` собирает драйвер доменов питания без этого обхода.
 
-[Скачать ext4 и SquashFS из GitHub Actions](https://github.com/Argone7/nanopi-neo3-plus-openwrt/actions/runs/47798943958/artifacts/16054724538).
-Если срок хранения архива истёк, см. [сборки этой ветки](https://github.com/Argone7/nanopi-neo3-plus-openwrt/actions/workflows/build.yml?query=branch%3Aopenwrt-main-linux-6.18).
+[Сборки этой ветки в GitHub Actions](https://github.com/Argone7/nanopi-neo3-plus-openwrt/actions/workflows/build.yml?query=branch%3Aopenwrt-main-linux-6.18-upstream-dts-ab).
+Каждый артефакт содержит образ `*-ext4-sysupgrade.img.gz`, `SHA256SUMS`,
+`build-info.txt`, скомпилированный DTB и сведения о пакетах и ядре.
 
-В архиве два полных образа диска с метаданными OpenWrt:
-
-| Файл | Корневая файловая система |
-| --- | --- |
-| `*-ext4-sysupgrade.img.gz` | Записываемый корень ext4 |
-| `*-squashfs-sysupgrade.img.gz` | Корень SquashFS только для чтения и записываемый `/overlay` |
-
-Распакуй архив GitHub Actions и проверь его содержимое:
-
-```sh
-sha256sum -c SHA256SUMS
-```
-
-Для первого запуска запиши выбранный образ на microSD утилитой записи
-дисковых образов. Если она принимает только `.img`, распакуй файл
-`.img.gz`. Единственный Ethernet-порт настроен как LAN, адрес платы
-по умолчанию — `192.168.1.1`.
-
-Образы содержат метаданные для обновления. Перед испытанием обновления
-выполни `sysupgrade -T` с путём к выбранному файлу. На плате ещё предстоит
-проверить обновление в каждом формате с сохранением настроек.
-
-## Аппаратная поддержка
-
-| Компонент | Состояние |
-| --- | --- |
-| microSD | SDR104, 4 бита, до 150 МГц. Предыдущий образ этой ветки загрузился в SDR104 на фактических 148,5 МГц. |
-| Ethernet | Один порт Gigabit Ethernet, GMAC1 и RTL8211F. |
-| USB Type-A | На предыдущем образе этой ветки проверены подключение и отключение USB 2.0, SuperSpeed и перезагрузка с подключённым USB 3.0 SSD. |
-| UART | 3,3 В, 1500000 8N1. Проверены вывод с холодного старта и ввод команд в OpenWrt. |
-| eMMC | Включена в SPL, U-Boot и Linux. Предусмотрены 8 бит и HS200 до 200 МГц. Самостоятельная загрузка с модуля требует проверки. |
-| RTC | Встроенный драйвер HYM8563. После обычного reboot ядро прочитало время из RTC. Сохранение времени при снятии питания требует проверки. |
-| Вентилятор | PWM4, автоматическое управление по температуре. Драйвер собран модулем, в образ не установлен. Аппаратная проверка не проводилась. |
-| Индикаторы | Красный SYS мигает при загрузке, в failsafe и при обновлении. После загрузки SYS гаснет, зелёный LED1 горит постоянно. |
-
-Обход VO нужен текущему порту. В контрольном тесте образ без него падал
-с `SError` при холодном старте с пустым USB-портом.
-
-## Пакеты и ABI
-
-В образах есть LuCI и `dnsmasq-full`. Для USB-модемов включены QMI, MBIM,
-NCM, PPP через последовательный порт модема, драйверы RNDIS и USB ACM,
-драйверы USB Serial для Qualcomm и Sierra Wireless и `usb-modeswitch`.
-Attended Sysupgrade исключён.
-
-Для расширения раздела в образ включены `/etc/expand-root.sh`, `parted`,
-`losetup`, `resize2fs`, `blkid` и `e2fsprogs`.
-
-Точный список пакетов находится в `packages.manifest`. Для дополнительных
-пакетов `kmod` нужна сборка с ABI из `kernel.vermagic`.
+Для сравнения используй одинаковую microSD, питание и USB-периферию,
+а UART-лог записывай с подачи питания. Начни с холодной загрузки без USB
+и eMMC. Затем проверь USB 2.0, SuperSpeed и перезагрузку с подключённым
+накопителем. В этом DTS алиас `mmc0` относится к eMMC, `mmc1` — к microSD.
 
 ## Локальная сборка
 
-Запускай сборку в Linux от обычного пользователя. Для Ubuntu 24.04 x86-64
-зависимости перечислены в [workflow](.github/workflows/build.yml).
-Исходникам OpenWrt требуется регистрозависимая файловая система и путь без
-пробелов. В WSL используй файловую систему дистрибутива.
+Собирай на Linux от обычного пользователя. Зависимости перечислены
+в [workflow](.github/workflows/build.yml).
 
 ```bash
 bash scripts/build-uboot.sh out/uboot
-bash scripts/build-openwrt.sh out/uboot/u-boot-rockchip.bin out/firmware
+bash scripts/build-openwrt.sh out/uboot/u-boot-rockchip.bin out/A on
+bash scripts/build-openwrt.sh out/uboot/u-boot-rockchip.bin out/B off
 ```
-
-Каталоги временной сборки задают `UBOOT_BUILD_DIR` и `OPENWRT_BUILD_DIR`.
-Количество параллельных задач задаёт `BUILD_JOBS`.

@@ -1,4 +1,4 @@
-name: Build NanoPi NEO3 Plus firmware
+name: Build NanoPi NEO3 Plus upstream DTS A/B images
 
 on:
   workflow_dispatch:
@@ -53,10 +53,18 @@ jobs:
           retention-days: 14
 
   firmware:
-    name: Build OpenWrt main (Linux 6.18)
+    name: Build ext4 (${{ matrix.variant }})
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     needs: uboot
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: A-vo-on
+            vo: 'on'
+          - variant: B-vo-off
+            vo: 'off'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,20 +98,24 @@ jobs:
           test -s u-boot-rockchip.bin
           sha256sum --check --strict SHA256SUMS
 
-      - name: Build ext4 and SquashFS images
+      - name: Build ext4 image with upstream DTS
         env:
           OPENWRT_BUILD_DIR: ${{ runner.temp }}/openwrt
+          VO_WORKAROUND: ${{ matrix.vo }}
         run: |
           bash scripts/build-openwrt.sh \
             "$GITHUB_WORKSPACE/out/uboot/u-boot-rockchip.bin" \
-            "$GITHUB_WORKSPACE/out/firmware"
+            "$GITHUB_WORKSPACE/out/firmware" "$VO_WORKAROUND"
 
       - name: Verify firmware output
         working-directory: out/firmware
+        env:
+          VO_WORKAROUND: ${{ matrix.vo }}
         run: |
           sha256sum --check --strict SHA256SUMS
           test -s *-ext4-sysupgrade.img.gz
-          test -s *-squashfs-sysupgrade.img.gz
+          test -s rk3528-nanopi-neo3-plus.dtb
+          grep -Fxq "VO workaround $VO_WORKAROUND" build-info.txt
           grep -Eq '^Linux 6[.]18[.][0-9]+$' build-info.txt
           grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' kernel.config
 
@@ -111,15 +123,15 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-config-diagnostics-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-upstream-dts-diagnostics-${{ matrix.variant }}-${{ github.run_attempt }}
           path: out/firmware/diagnostics/
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload SD images and build metadata
+      - name: Upload SD image and build metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-openwrt-main-6.18-ext4-squashfs-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-upstream-dts-${{ matrix.variant }}-${{ github.run_attempt }}
           path: out/firmware/
           if-no-files-found: error
           retention-days: 14
