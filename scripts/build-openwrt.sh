@@ -25,9 +25,10 @@ board=friendlyarm,nanopi-neo3-plus
 board_dts=rk3528-nanopi-neo3-plus
 upstream_dts_commit=6782665f70d67c0541ca6a1619b1dd7ddaf70b53
 upstream_dts_blob=26f7aa4fe1ae9019d6d62b9ed0969f3bff75ab92
+pmdomain_clk_fix=c671660ea0afeada9b6694a5a25a276bbb81e2dc
 config="$repo_dir/config/openwrt-main.config"
 target_dir=bin/targets/rockchip/armv8
-image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-usb2phy-fix-timer-free-debug-ext4-sysupgrade.img.gz"
+image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-usb2phy-pmdomain-fixes-ext4-sysupgrade.img.gz"
 
 if [[ $(uname -s) != Linux || $EUID == 0 ]]; then
     echo 'Build OpenWrt as a non-root user on Linux.' >&2
@@ -149,12 +150,17 @@ if [[ $(git hash-object "$kernel_dts") != "$upstream_dts_blob" ]]; then
     exit 1
 fi
 actual_vo=off
+pmdomain_driver="$kernel_dir/drivers/pmdomain/rockchip/pm-domains.c"
 if grep -Fq 'USB PHY probe deferral must not idle the RK3528 VO bus.' \
-    "$kernel_dir/drivers/pmdomain/rockchip/pm-domains.c"; then
+    "$pmdomain_driver"; then
     actual_vo=on
 fi
 if [[ $actual_vo != "$vo_workaround" ]]; then
     echo "Expected VO workaround $vo_workaround, found $actual_vo in the kernel source." >&2
+    exit 1
+fi
+if ! grep -Fxq $'\tclk_bulk_put(i, pd->clks);' "$pmdomain_driver"; then
+    echo 'Power-domain clock cleanup fix missing from the kernel source.' >&2
     exit 1
 fi
 usb2phy_driver="$kernel_dir/drivers/phy/rockchip/phy-rockchip-inno-usb2"
@@ -209,6 +215,7 @@ uboot_sha256=$(sha256sum -- "$uboot")
         "Linux board DTS $upstream_dts_commit" \
         "VO workaround $actual_vo" \
         "USB2 PHY port work cleanup enabled" \
+        "Rockchip power-domain clock cleanup $pmdomain_clk_fix" \
         "U-Boot SHA-256 ${uboot_sha256%% *}" \
         "Kernel ABI $kernel_abi" > build-info.txt
     install -m 0644 "$repo_dir/config/feeds-main.conf" feeds.conf
