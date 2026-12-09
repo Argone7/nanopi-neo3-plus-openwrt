@@ -1,0 +1,65 @@
+diff --git a/target/linux/rockchip/patches-6.18/197-phy-rockchip-inno-usb2-drain-port-work.patch b/target/linux/rockchip/patches-6.18/197-phy-rockchip-inno-usb2-drain-port-work.patch
+new file mode 100644
+--- /dev/null
++++ b/target/linux/rockchip/patches-6.18/197-phy-rockchip-inno-usb2-drain-port-work.patch
+@@ -0,0 +1,60 @@
++Subject: [PATCH] phy: rockchip: inno-usb2: drain port work on probe failure and unbind
++
++On NanoPi NEO3 Plus the initial extcon sync can queue otg_sm_work before
++probe has finished creating the ports. If probe later fails, devres
++releases the port storage while the delayed work is pending. Timer
++debugging reports an active timer with rockchip_usb2phy_otg_sm_work as
++its hint from devres_release_all().
++
++Register a cleanup action for each port with initialized work, before
++requesting IRQs or registering the extcon notifier. On teardown those
++event sources are released first. Disable and drain the charger work
++before the OTG work so neither can leave the other queued. Cover the
++host state machine in the same way. Keep phy_exit() cancellation
++separate so a consumer can still reinitialize the PHY.
++
++--- a/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
+++++ b/drivers/phy/rockchip/phy-rockchip-inno-usb2.c
++@@ -1266,6 +1266,20 @@
++ 	return 0;
++ }
++ 
+++static void rockchip_usb2phy_disable_port_work(void *data)
+++{
+++	struct rockchip_usb2phy_port *rport = data;
+++
+++	if (rport->port_id == USB2PHY_PORT_HOST) {
+++		disable_delayed_work_sync(&rport->sm_work);
+++		return;
+++	}
+++
+++	/* Charger detection can call the OTG state machine and requeue work. */
+++	disable_delayed_work_sync(&rport->chg_work);
+++	disable_delayed_work_sync(&rport->otg_sm_work);
+++}
+++
++ static int rockchip_usb2phy_host_port_init(struct rockchip_usb2phy *rphy,
++ 					   struct rockchip_usb2phy_port *rport,
++ 					   struct device_node *child_np)
++@@ -1278,6 +1292,10 @@
++ 
++ 	mutex_init(&rport->mutex);
++ 	INIT_DELAYED_WORK(&rport->sm_work, rockchip_usb2phy_sm_work);
+++
+++	ret = devm_add_action_or_reset(rphy->dev, rockchip_usb2phy_disable_port_work, rport);
+++	if (ret)
+++		return ret;
++ 
++ 	ret = rockchip_usb2phy_port_irq_init(rphy, rport, child_np);
++ 	if (ret) {
++@@ -1337,6 +1355,10 @@
++ 
++ 	INIT_DELAYED_WORK(&rport->chg_work, rockchip_chg_detect_work);
++ 	INIT_DELAYED_WORK(&rport->otg_sm_work, rockchip_usb2phy_otg_sm_work);
+++
+++	ret = devm_add_action_or_reset(rphy->dev, rockchip_usb2phy_disable_port_work, rport);
+++	if (ret)
+++		return ret;
++ 
++ 	ret = rockchip_usb2phy_port_irq_init(rphy, rport, child_np);
++ 	if (ret) {

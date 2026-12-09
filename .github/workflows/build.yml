@@ -1,4 +1,4 @@
-name: Build NanoPi NEO3 Plus A with timer and object free debugging
+name: Build NanoPi NEO3 Plus A with USB2 PHY fix and timer debugging
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           retention-days: 14
 
   firmware:
-    name: Build ext4 (A-vo-on-timer-free-debug)
+    name: Build ext4 (A-vo-on-usb2phy-fix-timer-free-debug)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     needs: uboot
@@ -90,7 +90,7 @@ jobs:
           test -s u-boot-rockchip.bin
           sha256sum --check --strict SHA256SUMS
 
-      - name: Build ext4 image with upstream DTS and VO workaround
+      - name: Build ext4 image with VO workaround and USB2 PHY fix
         env:
           OPENWRT_BUILD_DIR: ${{ runner.temp }}/openwrt
         run: |
@@ -102,9 +102,10 @@ jobs:
         working-directory: out/firmware
         run: |
           sha256sum --check --strict SHA256SUMS
-          test -s *-A-vo-on-timer-free-debug-ext4-sysupgrade.img.gz
+          test -s *-A-vo-on-usb2phy-fix-timer-free-debug-ext4-sysupgrade.img.gz
           test -s rk3528-nanopi-neo3-plus.dtb
           grep -Fxq 'VO workaround on' build-info.txt
+          grep -Fxq 'USB2 PHY port work cleanup enabled' build-info.txt
           grep -Eq '^Linux 6[.]18[.][0-9]+$' build-info.txt
           grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' kernel.config
           grep -Fx 'CONFIG_DEBUG_OBJECTS=y' kernel.config
@@ -116,7 +117,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-timer-free-debug-diagnostics-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-usb2phy-fix-timer-free-debug-diagnostics-${{ github.run_attempt }}
           path: |
             out/firmware/diagnostics/
             out/firmware/kernel.config
@@ -126,7 +127,7 @@ jobs:
       - name: Upload SD image and build metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-A-vo-on-timer-free-debug-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-A-vo-on-usb2phy-fix-timer-free-debug-${{ github.run_attempt }}
           path: out/firmware/
           if-no-files-found: error
           retention-days: 14
