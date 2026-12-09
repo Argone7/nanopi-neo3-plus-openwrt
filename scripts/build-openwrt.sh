@@ -28,7 +28,7 @@ upstream_dts_blob=26f7aa4fe1ae9019d6d62b9ed0969f3bff75ab92
 pmdomain_clk_fix=c671660ea0afeada9b6694a5a25a276bbb81e2dc
 config="$repo_dir/config/openwrt-main.config"
 target_dir=bin/targets/rockchip/armv8
-image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-usb2phy-pmdomain-fixes-ext4-sysupgrade.img.gz"
+image_prefix="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-usb2phy-pmdomain-fixes"
 
 if [[ $(uname -s) != Linux || $EUID == 0 ]]; then
     echo 'Build OpenWrt as a non-root user on Linux.' >&2
@@ -95,7 +95,7 @@ done < feeds.conf
 # Load the requested configuration only after the feed operations finish.
 cp -- "$config" .config
 make defconfig
-for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS USE_APK PER_FEED_REPO; do
+for option in "TARGET_rockchip_armv8_DEVICE_$device" TARGET_ROOTFS_EXT4FS TARGET_ROOTFS_SQUASHFS USE_APK PER_FEED_REPO; do
     if ! grep -qx "CONFIG_$option=y" .config; then
         echo "Missing required OpenWrt option CONFIG_$option" >&2
         exit 1
@@ -115,10 +115,6 @@ for package in dnsmasq kmod-hwmon-pwmfan luci-app-attendedsysupgrade attendedsys
         exit 1
     fi
 done
-if grep -Fxq 'CONFIG_TARGET_ROOTFS_SQUASHFS=y' .config; then
-    echo 'The A/B workflow builds ext4 only.' >&2
-    exit 1
-fi
 echo 'Selected image packages:'
 grep '^CONFIG_PACKAGE_.*=y$' .config | LC_ALL=C sort
 make -j"$jobs" download
@@ -172,24 +168,28 @@ test -s "$usb2phy_driver.o"
 board_dtb="${kernel_dir%/*}/image-$board_dts.dtb"
 test -s "$board_dtb"
 
-images=("$target_dir"/*-"$device"-ext4-sysupgrade.img.gz)
-if (( ${#images[@]} != 1 )); then
-    echo 'Expected one NanoPi NEO3 Plus ext4 sysupgrade image.' >&2
-    exit 1
-fi
-image=${images[0]}
-test -s "$image"
-
-# fwtool validates and strips the metadata and any signature from stdout.
-# Keep the original file intact for delivery and sysupgrade.
-staging_dir/host/bin/fwtool -T -i "$work_dir/image.json" "$image" |
-    gzip -dc > "$work_dir/image.img"
-python3 "$repo_dir/scripts/check-image.py" "$work_dir/image.img" "$uboot" \
-    ext4 "$work_dir/image.json" "$board"
-rm -- "$work_dir/image.img" "$work_dir/image.json"
-
 mkdir -p -- "$output_dir"
-install -m 0644 -- "$image" "$output_dir/$image_name"
+image_names=()
+for filesystem in ext4 squashfs; do
+    images=("$target_dir"/*-"$device-$filesystem"-sysupgrade.img.gz)
+    if (( ${#images[@]} != 1 )); then
+        echo "Expected one NanoPi NEO3 Plus $filesystem sysupgrade image." >&2
+        exit 1
+    fi
+    image=${images[0]}
+    test -s "$image"
+
+    # Validate the image contents without changing the original sysupgrade file.
+    staging_dir/host/bin/fwtool -T -i "$work_dir/image.json" "$image" |
+        gzip -dc > "$work_dir/image.img"
+    python3 "$repo_dir/scripts/check-image.py" "$work_dir/image.img" "$uboot" \
+        "$filesystem" "$work_dir/image.json" "$board"
+    rm -- "$work_dir/image.img" "$work_dir/image.json"
+
+    image_name="$image_prefix-$filesystem-sysupgrade.img.gz"
+    install -m 0644 -- "$image" "$output_dir/$image_name"
+    image_names+=("$image_name")
+done
 install -m 0644 -- "$board_dtb" "$output_dir/$board_dts.dtb"
 install -m 0644 -- .config "$output_dir/build.config"
 manifests=("$target_dir"/*.manifest)
@@ -219,6 +219,6 @@ uboot_sha256=$(sha256sum -- "$uboot")
         "U-Boot SHA-256 ${uboot_sha256%% *}" \
         "Kernel ABI $kernel_abi" > build-info.txt
     install -m 0644 "$repo_dir/config/feeds-main.conf" feeds.conf
-    sha256sum -- "$image_name" "$board_dts.dtb" build.config build-info.txt packages.manifest feeds.conf \
+    sha256sum -- "${image_names[@]}" "$board_dts.dtb" build.config build-info.txt packages.manifest feeds.conf \
         kernel.config kernel.config.set kernel.vermagic Module.symvers > SHA256SUMS
 )
