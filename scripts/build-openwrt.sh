@@ -27,7 +27,7 @@ upstream_dts_commit=6782665f70d67c0541ca6a1619b1dd7ddaf70b53
 upstream_dts_blob=26f7aa4fe1ae9019d6d62b9ed0969f3bff75ab92
 config="$repo_dir/config/openwrt-main.config"
 target_dir=bin/targets/rockchip/armv8
-image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-ext4-sysupgrade.img.gz"
+image_name="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-timer-debug-ext4-sysupgrade.img.gz"
 
 if [[ $(uname -s) != Linux || $EUID == 0 ]]; then
     echo 'Build OpenWrt as a non-root user on Linux.' >&2
