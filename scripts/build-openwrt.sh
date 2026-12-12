@@ -24,11 +24,11 @@ device=friendlyarm_nanopi-neo3-plus
 board=friendlyarm,nanopi-neo3-plus
 board_dts=rk3528-nanopi-neo3-plus
 upstream_dts_commit=6782665f70d67c0541ca6a1619b1dd7ddaf70b53
-upstream_dts_blob=26f7aa4fe1ae9019d6d62b9ed0969f3bff75ab92
+board_dts_blob=853aecbdaad02753ab47f91ff2f20cf5ac75c5d1
 pmdomain_clk_fix=c671660ea0afeada9b6694a5a25a276bbb81e2dc
 config="$repo_dir/config/openwrt-main.config"
 target_dir=bin/targets/rockchip/armv8
-image_prefix="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-usb2phy-pmdomain-fixes"
+image_prefix="openwrt-main-${openwrt_commit:0:12}-rockchip-armv8-$device-$variant-usb2phy-pmdomain-fixes-user-reset"
 
 if [[ $(uname -s) != Linux || $EUID == 0 ]]; then
     echo 'Build OpenWrt as a non-root user on Linux.' >&2
@@ -141,8 +141,8 @@ for option in USB_DWC3_DUAL_ROLE USB_EHCI_HCD_PLATFORM USB_OHCI_HCD_PLATFORM; do
 done
 
 kernel_dts="$kernel_dir/arch/arm64/boot/dts/rockchip/$board_dts.dts"
-if [[ $(git hash-object "$kernel_dts") != "$upstream_dts_blob" ]]; then
-    echo 'The board DTS differs from the accepted Linux commit.' >&2
+if [[ $(git hash-object "$kernel_dts") != "$board_dts_blob" ]]; then
+    echo 'The board DTS differs from the accepted Linux DTS with the USER button patch applied.' >&2
     exit 1
 fi
 actual_vo=off
@@ -213,6 +213,7 @@ uboot_sha256=$(sha256sum -- "$uboot")
     printf '%s\n' "OpenWrt main $openwrt_commit" \
         "Linux $kernel_version" \
         "Linux board DTS $upstream_dts_commit" \
+        "USER button KEY_RESTART" \
         "VO workaround $actual_vo" \
         "USB2 PHY port work cleanup enabled" \
         "Rockchip power-domain clock cleanup $pmdomain_clk_fix" \

@@ -1,4 +1,4 @@
-name: Build NanoPi NEO3 Plus A with USB2 PHY and power-domain fixes
+name: Build NanoPi NEO3 Plus A with USER as Reset
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
           retention-days: 14
 
   firmware:
-    name: Build ext4 and SquashFS (A-vo-on-usb2phy-pmdomain-fixes)
+    name: Build ext4 and SquashFS (A, USER as Reset)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     needs: uboot
@@ -72,7 +72,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential clang curl file flex gawk gettext git \
+            bc bison build-essential clang curl device-tree-compiler file flex gawk gettext git \
             libelf-dev libncurses-dev libssl-dev patch pkgconf python3 python3-dev \
             python3-setuptools rsync swig time unzip wget xsltproc zlib1g-dev zstd
           sudo apt-get clean
@@ -90,7 +90,7 @@ jobs:
           test -s u-boot-rockchip.bin
           sha256sum --check --strict SHA256SUMS
 
-      - name: Build SD images with VO, USB2 PHY and power-domain fixes
+      - name: Build SD images with USER as Reset
         env:
           OPENWRT_BUILD_DIR: ${{ runner.temp }}/openwrt
         run: |
@@ -102,9 +102,12 @@ jobs:
         working-directory: out/firmware
         run: |
           sha256sum --check --strict SHA256SUMS
-          test -s *-A-vo-on-usb2phy-pmdomain-fixes-ext4-sysupgrade.img.gz
-          test -s *-A-vo-on-usb2phy-pmdomain-fixes-squashfs-sysupgrade.img.gz
+          test -s *-A-vo-on-usb2phy-pmdomain-fixes-user-reset-ext4-sysupgrade.img.gz
+          test -s *-A-vo-on-usb2phy-pmdomain-fixes-user-reset-squashfs-sysupgrade.img.gz
           test -s rk3528-nanopi-neo3-plus.dtb
+          # KEY_RESTART is Linux input code 0x198.
+          test "$(fdtget -t x rk3528-nanopi-neo3-plus.dtb /gpio-keys/button-user linux,code)" = 198
+          grep -q '^kmod-gpio-button-hotplug - ' packages.manifest
           grep -Fxq 'VO workaround on' build-info.txt
           grep -Fxq 'USB2 PHY port work cleanup enabled' build-info.txt
           grep -Fxq 'Rockchip power-domain clock cleanup c671660ea0afeada9b6694a5a25a276bbb81e2dc' build-info.txt
@@ -120,7 +123,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-usb2phy-pmdomain-fixes-diagnostics-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-user-reset-diagnostics-${{ github.run_attempt }}
           path: |
             out/firmware/diagnostics/
             out/firmware/kernel.config
@@ -130,7 +133,7 @@ jobs:
       - name: Upload SD images and build metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nanopi-neo3-plus-A-vo-on-usb2phy-pmdomain-fixes-ext4-squashfs-${{ github.run_attempt }}
+          name: nanopi-neo3-plus-A-vo-on-user-reset-ext4-squashfs-${{ github.run_attempt }}
           path: out/firmware/
           if-no-files-found: error
           retention-days: 14
