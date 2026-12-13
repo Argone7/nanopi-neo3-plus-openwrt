@@ -18,7 +18,7 @@ case "$vo_workaround" in
 esac
 build_parent=${OPENWRT_BUILD_DIR:-${TMPDIR:-/tmp}}
 jobs=${BUILD_JOBS:-$(nproc)}
-openwrt_commit=b3514a451f64d230196cb691e0ec7c15b7364e04
+openwrt_commit=4900c8df92a75bf5917d7e55bd7dabd5d5049922
 kernel_series=6.18
 device=friendlyarm_nanopi-neo3-plus
 board=friendlyarm,nanopi-neo3-plus

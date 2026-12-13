@@ -108,10 +108,13 @@ jobs:
           # KEY_RESTART is Linux input code 0x198.
           test "$(fdtget -t x rk3528-nanopi-neo3-plus.dtb /gpio-keys/button-user linux,code)" = 198
           grep -q '^kmod-gpio-button-hotplug - ' packages.manifest
+          for package in iperf3 hdparm; do
+            grep -q "^$package - " packages.manifest
+          done
           grep -Fxq 'VO workaround on' build-info.txt
           grep -Fxq 'USB2 PHY port work cleanup enabled' build-info.txt
           grep -Fxq 'Rockchip power-domain clock cleanup c671660ea0afeada9b6694a5a25a276bbb81e2dc' build-info.txt
-          grep -Eq '^Linux 6[.]18[.][0-9]+$' build-info.txt
+          grep -Fxq 'Linux 6.18.67' build-info.txt
           grep -Fxq 'CONFIG_SENSORS_PWM_FAN=m' kernel.config
           grep -Fx '# CONFIG_DEBUG_OBJECTS is not set' kernel.config
           if grep -E '^CONFIG_DEBUG_OBJECTS_(TIMERS|FREE)=y$' kernel.config; then
